@@ -1,16 +1,16 @@
 
-## Quick Start
+## 🚀 Quick Start
 
-### Prerequisites
+### 📋 Prerequisites
 
-- Node.js 20 LTS or higher
-- Docker + Docker Compose
-- MongoDB Atlas cluster (M10 or higher — free tier does not support Queryable Encryption)
-- AWS KMS key **or** `KMS_PROVIDER=local` for offline development (see §1)
+- 🟢 Node.js 20 LTS or higher
+- 🐳 Docker + Docker Compose
+- 🍃 MongoDB Atlas cluster (M10 or higher — free tier does not support Queryable Encryption)
+- 🔑 AWS KMS key **or** `KMS_PROVIDER=local` for offline development (see §1)
 
 ---
 
-## 1. Configure Environment
+## 1. ⚙️ Configure Environment
 
 Copy the example file and fill in your values:
 
@@ -33,7 +33,7 @@ Open `.env` and set at minimum:
 | `JWT_SECRET` | Yes | Generate: `node -e "require('crypto').randomBytes(32).toString('hex')"` |
 | `NEXT_PUBLIC_API_URL` | Yes | `http://localhost:3001` for local dev |
 
-### Local KMS (no AWS required)
+### 🔑 Local KMS (no AWS required)
 
 ```bash
 # Generate LOCAL_MASTER_KEY_BASE64 (paste into .env)
@@ -51,7 +51,7 @@ LOCAL_MASTER_KEY_BASE64=<your-generated-key>
 
 ---
 
-## 2. Install Dependencies
+## 2. 📦 Install Dependencies
 
 ```bash
 npm run install:all
@@ -60,18 +60,18 @@ npm run install:all
 
 ---
 
-## 3. Set Up the Database
+## 3. 🗄️ Set Up the Database
 
 ```bash
 npm run setup:db   # Creates QE collections, key vault, indexes — run once per cluster
 npm run seed       # Inserts synthetic BIAN-compliant demo data (idempotent)
 ```
 
-> **Note:** `setup:db` requires a live Atlas cluster with QE-compatible tier (M10+) and valid KMS credentials.
+> ⚠️ **Note:** `setup:db` requires a live Atlas cluster with QE-compatible tier (M10+) and valid KMS credentials.
 
 ---
 
-## 4. Start the Application
+## 4. ▶️ Start the Application
 
 ```bash
 # Option A: Development mode with hot reload (recommended)
@@ -86,7 +86,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the demo.
 
 ---
 
-## 5. Running the Tests
+## 5. 🧪 Running the Tests
 
 The test suite is organised in three levels following the IST demo testing pyramid. All tests live in `test/` at the repository root.
 
@@ -101,7 +101,7 @@ test/
     └── e2e/                        ← Playwright browser flows
 ```
 
-### 5.1 Unit tests
+### 5.1 Unit Tests
 
 Run against mocked dependencies — **no Atlas connection required**.
 
@@ -122,7 +122,7 @@ What is covered:
 | `test/frontend/unit/lib/auth.test.ts` | Cookie read/write/clear, JWT decode, expiry check |
 | `test/frontend/unit/lib/constants.test.ts` | All 5 demo users defined, role labels, severity/status color maps |
 
-### 5.2 Integration tests
+### 5.2 Integration Tests
 
 Spin up a real Fastify app against a test Atlas cluster with QE active.
 
@@ -144,21 +144,21 @@ What is covered:
 | `test/backend/integration/routes/auth.test.ts` | FR-v1-05: login 201/401, user list, auth guard, public routes |
 | `test/backend/integration/routes/cardTransaction.test.ts` | FR-v1-03/04: POST transaction, fraud auto-creation (amount + MCC), GET by ID (Level-1 projection), POST card, GET cases paginated |
 
-### 5.3 Run unit + integration together
+### 5.3 Run Unit + Integration Together
 
 ```bash
 npm test
 # Equivalent to: npm run test:unit && npm run test:integration
 ```
 
-### 5.4 Watch mode (during development)
+### 5.4 Watch Mode (during development)
 
 ```bash
 npm run test:watch
 # Vitest reruns affected tests on every file save
 ```
 
-### 5.5 E2E tests (Playwright)
+### 5.5 🎭 E2E Tests (Playwright)
 
 Browser-driven tests covering the primary demo flows. **Requires the frontend dev server** — Playwright starts it automatically when running locally.
 
@@ -192,13 +192,13 @@ What is covered:
 BASE_URL=https://my-demo.staging.example.com npm run test:e2e
 ```
 
-### 5.6 Full test suite (all levels)
+### 5.6 Full Test Suite (all levels)
 
 ```bash
 npm test && npm run test:e2e
 ```
 
-### 5.7 CI quality gate
+### 5.7 ✅ CI Quality Gate
 
 Before merging or releasing, confirm:
 
@@ -210,7 +210,7 @@ Before merging or releasing, confirm:
 
 ---
 
-## 6. Available Commands Reference
+## 6. 📋 Available Commands Reference
 
 | Command | Description |
 |---|---|
@@ -230,7 +230,7 @@ Before merging or releasing, confirm:
 
 ---
 
-## 7. Debugging
+## 7. 🐛 Debugging
 
 VS Code debug configurations are provided in `.vscode/launch.json`:
 

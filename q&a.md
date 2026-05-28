@@ -1,4 +1,4 @@
-### Questions and Answers about PCI DSS
+## 🔐 Questions & Answers: PCI DSS
 
 #### **1. What is PCI DSS?**  
 **Answer:**  
@@ -14,7 +14,7 @@ Currently, MongoDB Cloud has achieved PCI DSS 4.0 as of September 2023.
 
 #### **3. I am a PCI DSS merchant. Can I store cardholder data on MongoDB Cloud?**  
 **Answer:**  
-Yes. MongoDB Cloud is a PCI DSS certified service provider. Depending on a customer’s selection, MongoDB Atlas runs MongoDB on Amazon Web Services (AWS), Google Cloud Platform (GCP), and/or Microsoft Azure, which are each PCI DSS compliant. More details about PCI DSS compliance for these cloud providers can be found on their respective websites:  
+Yes. MongoDB Cloud is a PCI DSS certified service provider. Depending on a customer's selection, MongoDB Atlas runs MongoDB on Amazon Web Services (AWS), Google Cloud Platform (GCP), and/or Microsoft Azure, which are each PCI DSS compliant. More details about PCI DSS compliance for these cloud providers can be found on their respective websites:  
    - [Amazon Web Services (AWS)](https://aws.amazon.com/security/pci-dss/)  
    - [Google Cloud Platform (GCP)](https://cloud.google.com/security/compliance/pci-dss)  
    - [Microsoft Azure](https://azure.microsoft.com/en-us/overview/compliance/pci-dss/).
@@ -59,12 +59,12 @@ The scope of PCI DSS 4.0 certification includes MongoDB Atlas, MongoDB App Servi
 
 ---
 
-**Source:**  
+📖 **Source:**  
 For more details, visit MongoDB's official page: [Trust Center - PCI DSS](https://www.mongodb.com/products/platform/trust/pci-dss).
 
 ---
 
-### Technical Q&A: QE Design, Certification Architecture, and Payment Data Compliance
+### 🛡️ Technical Q&A: QE Design, Certification Architecture, and Payment Data Compliance
 
 *These questions emerged from expert review of the demo architecture. They are likely to surface from security architects, QSAs, and technically sophisticated FSI (Financial Services Industry) prospects.*
 
@@ -77,7 +77,7 @@ A properly implemented payment token is a surrogate for the Primary Account Numb
 
 The demo stores `paymentCardReference` as a plaintext indexed field and searches it via a standard MongoDB index. The QE encryption story focuses on the fields that genuinely are PII or CHD under the standard: `customerEmailAddress`, `customerMobilePhoneNumber`, and `cardTransactionAccountReference`. This is the correct and accurate representation of what PCI DSS v4.0 requires.
 
-**Key principle:** Encrypt what the standard requires, and nothing more. Over-encrypting non-sensitive fields obscures the real story and raises questions about whether the design team understands the standard.
+💡 **Key principle:** Encrypt what the standard requires, and nothing more. Over-encrypting non-sensitive fields obscures the real story and raises questions about whether the design team understands the standard.
 
 ---
 
@@ -97,13 +97,13 @@ The existing SAD prohibition list (CVV, PIN) is accurate and sufficient for this
 **Answer:**  
 PCI DSS v4.0 defines two overlapping categories within account data:
 
-**Cardholder Data (CHD):** May be stored after authorization if protected per the standard.
+**🟡 Cardholder Data (CHD):** May be stored after authorization if protected per the standard.
 - Primary Account Number (PAN), must be rendered unreadable if stored
 - Cardholder name
 - Expiration date
 - Service code
 
-**Sensitive Authentication Data (SAD):** Must NEVER be stored after authorization, even encrypted.
+**🔴 Sensitive Authentication Data (SAD):** Must NEVER be stored after authorization, even encrypted.
 - Full magnetic stripe data (track 1, track 2, or equivalent chip data)
 - Card verification codes (CAV2, CVC2, CVV2, CID)
 - PINs and PIN blocks
@@ -176,7 +176,7 @@ Scope reduction in PCI DSS is better achieved through tokenization (removing the
 
 ---
 
-*Atlas PCI DSS certification and QE architecture*
+*🏛️ Atlas PCI DSS Certification Architecture*
 
 ---
 
@@ -252,7 +252,7 @@ QE directly addresses specific PCI DSS v4.0 requirements that the platform layer
 
 **Req 10 (Audit trail of access to CHD):** Every decryption event occurs in the application layer, where it can be logged with full business context: which user, which role, which fraud case, which fields were accessed, and at what timestamp. This produces a richer audit trail than Atlas-level database operation logs alone.
 
-In summary: Atlas certification covers the infrastructure contract. QE covers the data contract. A complete PCI DSS posture requires both.
+💡 **Key principle:** Atlas certification covers the infrastructure contract. QE covers the data contract. A complete PCI DSS posture requires both.
 
 ---
 
@@ -261,20 +261,20 @@ In summary: Atlas certification covers the infrastructure contract. QE covers th
 **Answer:**
 The toggle demonstrates the encryption boundary by calling the same document through two different backend paths and showing the results side by side.
 
-**Decrypted view (normal application path):**
+🔓 **Decrypted view (normal application path):**
 The Fastify backend queries Atlas using the QE-enabled MongoClient. The QE driver contacts AWS KMS to unwrap the DEK, then decrypts the encrypted fields in the application process before returning the document. The response contains readable values: `customerEmailAddress`, `customerMobilePhoneNumber`, `cardTransactionAccountReference`.
 
-**Raw Atlas view (what MongoDB stores):**
+🔒 **Raw Atlas view (what MongoDB stores):**
 A second backend endpoint queries the same document using a plain MongoClient with no QE configuration and no DEK. It receives the BSON document exactly as Atlas stores it on disk. The encrypted fields are opaque binary ciphertext. No MongoDB database administrator, no Atlas console user, and no MongoDB employee can recover the original value from these bytes without the DEK and the CMK.
 
-**Presenter talking point:**
+🎤 **Presenter talking point:**
 "This is what Atlas sees. Not the email address. Not the account reference. Just encrypted bytes. The only system that can read these fields is your backend service, using your keys, stored in your KMS. MongoDB has zero access to those keys. This is not a contractual promise. It is a mathematical guarantee."
 
 This toggle is the single most effective moment in the demo for answering the question: *"How do we know MongoDB cannot read our cardholder data?"* The answer is not a policy statement. It is a live query result: ciphertext in the database, plaintext in the application, with the only difference being cryptographic key possession.
 
 ---
 
-*PAN storage, recurring payment, and BIAN alignment*
+*💳 PAN Storage, Recurring Payment, and BIAN Alignment*
 
 ---
 
@@ -312,7 +312,7 @@ Save card for recurring payment is a v4 feature in this demo (not yet implemente
 | `cardholderConsentTimestamp` | ISO 8601 datetime | Required: Req 3.1 + network rules |
 | `mandateStatus` | `active / cancelled / expired` | Required for Req 3.7 purge logic |
 
-**CVV on file is always prohibited (Requirement 3.3):**
+**⛔ CVV on file is always prohibited (Requirement 3.3):**
 Recurring transactions are "merchant-initiated transactions" under Visa and Mastercard rules and do not require CVV re-entry. The customer's consent is captured once at save-card time; subsequent charges do not re-verify card credentials.
 
 **Four requirements specific to recurring payment:**
