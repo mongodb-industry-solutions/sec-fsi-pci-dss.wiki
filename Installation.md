@@ -214,7 +214,7 @@ Before merging or releasing, confirm:
 
 | Command | Description |
 |---|---|
-| `npm run install` | Install root + frontend + backend dependencies |
+| `npm run install:all` | Install root + frontend + backend dependencies |
 | `npm run dev` | Start frontend and backend concurrently (hot reload) |
 | `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
 | `npm run dev:backend` | Start only the Fastify API (:3001) |
