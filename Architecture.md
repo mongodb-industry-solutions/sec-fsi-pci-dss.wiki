@@ -157,7 +157,7 @@ High-sensitivity PII. Only accessible under Level 2 escalation. Linked to `custo
 
 ### paymentCardQE
 
-Stores tokenized card data. The PAN (Primary Account Number) is never stored — only a token issued by the payment network.
+Stores tokenized card data. The PAN (Primary Account Number) is never stored. Only a token issued by the payment network is kept.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ Stores tokenized card data. The PAN (Primary Account Number) is never stored —
 | `cardNetwork` | Operational | Plaintext | No | `VISA`, `MASTERCARD`, `AMEX`, `ELO` |
 | `cardholderConsentTimestamp` | Legal record | Plaintext | No | Recorded at save-card time; required by PCI DSS Req 3.1 |
 | `mandateStatus` | Operational | Plaintext | No | `active`, `cancelled`, `expired`; drives Req 3.7 purge logic |
-| CVV / PIN | SAD (Sensitive Auth Data) | **Never stored** | — | Prohibited at all API endpoints |
+| CVV / PIN | SAD (Sensitive Auth Data) | **Never stored** | n/a | Prohibited at all API endpoints |
 
 ---
 
