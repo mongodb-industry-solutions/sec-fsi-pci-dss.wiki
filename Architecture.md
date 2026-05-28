@@ -57,6 +57,18 @@ The application has three layers: a browser-based frontend, a backend API (Appli
 
 Using BIAN means the data model is not invented for the demo. Every collection name, field name, and entity relationship corresponds to a concept that a bank architect, a QSA (Qualified Security Assessor), or an FSI prospect will already recognise.
 
+### BIAN simplifications in this demo
+
+The demo makes three documented simplifications for scope and clarity. All three deviate from strict BIAN but are acceptable for a single-team demo:
+
+| Simplification | Strict BIAN | Demo choice |
+|---|---|---|
+| **PII placement** | Raw PII lives only in `PartyDataManagement`; all other SDs store `party_reference_id` | `customerAgreement` stores email, phone, and name directly (combines PartyDataManagement + CustomerAgreement) |
+| **Control Record naming** | CRs carry a type suffix: `CustomerAgreementProcedure`, `FraudResolutionProcedure` | Collection names omit the suffix: `customerAgreement`, `fraudDiagnosisCase` |
+| **BIAN SD for auth** | The correct SD is `CustomerAuthentication` with CR `CustomerAuthenticationAssessment` | Uses `partyAuthentication` (aligns with the BIAN Party concept but is an informal mapping) |
+
+---
+
 ### How BIAN shaped the final solution
 
 **1. Collection names map directly to Service Domains.**
@@ -92,9 +104,12 @@ A customer's authorisation to charge a card for future payments is a behavioral 
 | `paymentCard` | Payment Card (SD-88) | Tokenized card data and cardholder consent | Yes |
 | `cardTransaction` | Card Transaction (SD-254) | Payment transaction records with searchable account reference | Yes |
 | `cardTransactionSensitive` | Card Transaction: Sensitive | Raw gateway payload and processor metadata | Yes |
-| `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases and audit trail | No (operational data only) |
+| `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases with embedded transaction snapshot | No (operational data only) |
+| `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | Append-only audit trail events per case (separated from case document) | No |
 
 The `*Sensitive` collections enforce a hard access boundary: the Level 1 Analyst role never receives a DEK (Data Encryption Key) that can decrypt sensitive collections. Access requires Level 2 escalation.
+
+> **MongoDB schema patterns applied:** All collections include a `schemaVersion` field (Schema Versioning Pattern) to enable zero-downtime migrations across v1–v4. `fraudDiagnosisCaseEvents` separates the audit trail from the case document (Unbounded Array anti-pattern fix). `fraudDiagnosisCase` embeds a `transactionSnapshot` (Extended Reference Pattern) for single-query fraud investigation display.
 
 ---
 
@@ -249,16 +264,41 @@ Same partition logic as `customerAgreementSensitive`. Raw gateway payloads and p
 
 Fraud Diagnosis manages the lifecycle of fraud investigation cases: creation, assignment, escalation, resolution, and the audit trail. It is a distinct SD from Card Transaction: a transaction records what happened in the payment network; a fraud case records what analysts do in response.
 
-**Why no QE:** This collection contains no PII or CHD directly. The `linkedCardTransactionReference` and `linkedCustomerAgreementReference` fields are UUIDs; without the source collection and the corresponding DEK, they reveal nothing. The audit trail (`diagnosisActionLog`) is plaintext by design: compliance requires it to be always readable, even after DEK rotation or revocation.
+**Why no QE:** This collection contains no PII or CHD directly. The `linkedCardTransactionReference` and `linkedCustomerAgreementReference` fields are UUIDs; without the source collection and the corresponding DEK, they reveal nothing.
+
+**MongoDB patterns applied:**
+- **Extended Reference Pattern:** `transactionSnapshot` embeds the stable display fields from `cardTransaction` so the fraud investigation view requires only one collection query instead of three.
+- **Unbounded Array fix:** The audit trail is stored in `fraudDiagnosisCaseEvents` (separate collection), not as an embedded array. This eliminates the risk of document growth without bound as cases accumulate events over weeks.
 
 | Field | Classification | Mode | Notes |
 |---|---|---|---|
 | `linkedCardTransactionReference` | FK | Plaintext | UUID pointing to `cardTransaction` |
 | `linkedCustomerAgreementReference` | FK | Plaintext | UUID pointing to `customerAgreement` |
+| `transactionSnapshot` | Extended Reference | Plaintext | Embedded display fields from `cardTransaction`: amount, merchant, datetime, status, masked PAN |
 | `fraudDiagnosisCaseStatus` | Operational | Plaintext | `open`, `under_review`, `escalated`, `resolved_cleared`, `resolved_fraud`, `closed` |
 | `fraudDiagnosisCaseSeverity` | Operational | Plaintext | `low`, `medium`, `high`, `critical` |
-| `diagnosisActionLog` | Audit trail | Plaintext | Append-only array of timestamped events |
 | `agentDraftDiagnosis` | AI output (v3) | Plaintext | Draft risk summary from the AI agent |
+| `schemaVersion` | Operational | Plaintext | Schema Versioning Pattern: `1` in v1, incremented per iteration |
+
+---
+
+### fraudDiagnosisCaseEvents
+
+**BIAN origin:** Fraud Diagnosis (SD-83), audit trail partition
+
+Append-only audit events for each fraud case. Separated from `fraudDiagnosisCase` to avoid an unbounded array growing inside the case document as investigators work the case over days or weeks.
+
+**Why compliance requires this collection to be always readable:** The audit trail must survive DEK rotation or revocation. Since this collection has no QE fields, it remains readable regardless of key lifecycle events.
+
+| Field | Classification | Mode | Notes |
+|---|---|---|---|
+| `fraudDiagnosisInstanceReference` | FK | Plaintext | Links event to its case; part of the compound index |
+| `actionDateTime` | Operational | Plaintext | Event timestamp; part of the compound index for ordered retrieval |
+| `actionType` | Operational | Plaintext | `case_opened`, `assigned`, `note_added`, `field_accessed`, `escalated`, `ai_review`, `resolved`, `closed` |
+| `performedByInstanceReference` | Operational | Plaintext | FK to `partyAuthentication`; `system` for automated events |
+| `performedByRole` | Operational | Plaintext | Role at time of action |
+| `actionDetails` | Audit detail | Plaintext | Free-form JSON payload specific to the action type |
+| `schemaVersion` | Operational | Plaintext | Schema Versioning Pattern |
 
 ---
 
@@ -308,9 +348,16 @@ erDiagram
         string fraudDiagnosisInstanceReference PK
         string linkedCardTransactionReference FK
         string linkedCustomerAgreementReference FK
+        object transactionSnapshot
         string fraudDiagnosisAnalystInstanceReference FK
         string fraudDiagnosisInvestigatorInstanceReference FK
         string fraudDiagnosisCaseStatus
+    }
+    fraudDiagnosisCaseEvents {
+        string fraudDiagnosisInstanceReference FK
+        date actionDateTime
+        string actionType
+        string performedByInstanceReference
     }
 
     customerAgreement ||--|| customerAgreementSensitive : "sensitive extension"
@@ -320,6 +367,7 @@ erDiagram
     cardTransaction ||--o{ fraudDiagnosisCase : "triggers"
     customerAgreement ||--o{ fraudDiagnosisCase : "subject of"
     partyAuthentication ||--o{ fraudDiagnosisCase : "handles"
+    fraudDiagnosisCase ||--o{ fraudDiagnosisCaseEvents : "audit trail"
 ```
 
 **Reading the diagram:**
