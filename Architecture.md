@@ -116,12 +116,44 @@ The `*Sensitive` collections are split from their parent to enforce a hard acces
 
 ### partyAuthenticationQE
 
-Stores demo user accounts. Used for login authentication.
+**BIAN origin:** Party Authentication (SD-16)
+
+BIAN defines Party Authentication as the service domain responsible for managing and verifying the identity credentials of parties interacting with the bank. "Party" in BIAN terminology means any entity with a banking relationship: a customer, an employee, or an automated system. This collection stores the demo user accounts and serves as the authentication source for the login flow.
+
+**Why this collection is needed:** Every user of the application must be identified and their role verified before they can access any data. Without this collection, there is no way to enforce the access boundary between customers, Level 1 analysts, and Level 2 investigators. The email field is encrypted with QE:equality so the login lookup query never exposes the plaintext address to Atlas.
+
+**Understanding the field naming convention**
+
+Looking at this collection for the first time, the naming may seem redundant or inconsistent:
+
+```
+Collection:  partyAuthenticationQE
+Fields:      authenticationUserEmailAddress
+             authenticationPasswordHash
+             authenticationUserRole
+             authenticationUserName
+```
+
+Three things explain this:
+
+**1. The collection name and the field prefix are different by design.**
+The collection is named after the full BIAN Service Domain: `partyAuthentication` (Party Authentication SD-16). The `QE` suffix is added operationally to signal that Queryable Encryption is active — it is not part of the BIAN name. The fields, however, use `authentication` as their prefix, not `partyAuthentication`. This is because in BIAN's compound naming convention, field names are prefixed with the **primary business concept** of the data, not the full Service Domain name. "Party" in the SD name identifies which domain owns authentication for external parties; it is a domain-level qualifier. The data inside the collection is always about authentication, so the field prefix uses that concept alone.
+
+**2. The compound naming pattern is intentional, not redundant.**
+BIAN defines a naming convention: `<BusinessConcept><Qualifier><AttributeType>`. Applied here:
+- `authentication` = the business concept (this data belongs to the authentication domain)
+- `User` = the qualifier (it is the user's data, not an authentication method or a session record)
+- `EmailAddress` / `Role` / `Name` = the attribute type
+
+The result reads as a self-describing phrase: *"the email address of the user in the authentication domain."* This verbosity is intentional: in a bank with hundreds of systems and dozens of teams, a field called `email` is ambiguous. `authenticationUserEmailAddress` is not.
+
+**3. `authenticationPasswordHash` is a partial exception.**
+This field uses the BIAN prefix pattern (`authentication`) but the rest of the name (`PasswordHash`) is an implementation-specific term, not from BIAN's vocabulary. BIAN defines authentication credentials abstractly, something like `authenticationCredential`. The fact that it is specifically a bcrypt-hashed password is a technology decision. The field name was kept descriptive for developer clarity rather than strict BIAN alignment. A strictly BIAN name would be `authenticationCredential`; what is stored inside it (a bcrypt hash) would be an implementation detail documented separately.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
-| `authenticationUserEmailAddress` | PII | QE:equality | Yes | Used as username for login lookup |
-| `authenticationPasswordHash` | Security credential | bcrypt hash | No | 12-round bcrypt; plaintext never stored |
+| `authenticationUserEmailAddress` | PII | QE:equality | Yes | Login lookup by email; BIAN naming: authentication + User + EmailAddress |
+| `authenticationPasswordHash` | Security credential | bcrypt hash | No | 12-round bcrypt; implementation-specific name, not strict BIAN |
 | `authenticationUserRole` | Operational | Plaintext | No | `customer`, `level1_analyst`, `level2_investigator`, `security_auditor` |
 | `authenticationUserName` | Display | Plaintext | No | First and last name for UI display |
 
@@ -129,7 +161,11 @@ Stores demo user accounts. Used for login authentication.
 
 ### customerAgreementQE
 
-Stores the customer profile. The three QE:equality fields are the primary search targets for fraud investigators.
+**BIAN origin:** Customer Agreement (SD-53)
+
+BIAN defines Customer Agreement as the service domain that maintains the product and service contracts between the bank and its customers. It holds the master customer profile: contact details, account reference, segment classification, and agreement status. In BIAN terms it is the central record that links a customer to every service they hold at the bank.
+
+**Why this collection is needed:** Fraud investigators search for a customer by email address, phone number, or account reference. This collection is the primary search surface. Those three fields are encrypted with QE:equality so the search query can be executed against Atlas without the plaintext value ever leaving the application.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -145,7 +181,11 @@ Stores the customer profile. The three QE:equality fields are the primary search
 
 ### customerAgreementSensitiveQE
 
-High-sensitivity PII. Only accessible under Level 2 escalation. Linked to `customerAgreementQE` by the same `customerAgreementInstanceReference` key.
+**BIAN origin:** Customer Agreement (SD-53), sensitive data partition
+
+This is not a separate BIAN Service Domain. It is a partition of Customer Agreement that holds fields subject to stricter access control. BIAN distinguishes between a Service Domain's operational data and data that carries additional behavioral constraints — in this case, fields that should only be visible under a formal escalation. The split into two collections implements that constraint at the cryptographic level: `customerAgreementQE` and `customerAgreementSensitiveQE` use different DEKs, and the middleware only passes the sensitive DEK to Level 2 Investigator requests.
+
+**Why this collection is needed:** Residential address, government ID, and internal risk notes are high-sensitivity PII. Storing them alongside the searchable fields would mean any standard customer lookup could return them. A separate collection with a separate encryption key creates a boundary that no role misconfiguration can bypass: without the correct DEK, the fields are unreadable binary data regardless of database permissions.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -157,12 +197,16 @@ High-sensitivity PII. Only accessible under Level 2 escalation. Linked to `custo
 
 ### paymentCardQE
 
-Stores tokenized card data. The PAN (Primary Account Number) is never stored. Only a token issued by the payment network is kept.
+**BIAN origin:** Payment Card (SD-88)
+
+BIAN defines Payment Card as the service domain that manages the lifecycle of payment instruments issued to customers: issuance, activation, blocking, and the link between a card and the customer's agreement. It does not deal with individual transactions — that belongs to Card Transaction (SD-254).
+
+**Why this collection is needed:** A transaction references a card; a card references a customer. This collection is the link between those two. It holds the card token (not the real PAN), the masked display number for the UI, and the encrypted expiry date. For the recurring payment mandate (v4), it also holds the consent timestamp and mandate status required by PCI DSS Req 3.1 and 3.7.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
-| `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | A surrogate, not the real PAN. Not CHD under PCI DSS v4.0. |
-| `cardExpirationDate` | CHD (Cardholder Data) | QE:none | No | MM/YY format; encrypted because it is CHD when co-located with a card reference |
+| `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | A surrogate for the PAN, not the PAN itself. Not CHD under PCI DSS v4.0. |
+| `cardExpirationDate` | CHD (Cardholder Data) | QE:none | No | MM/YY format; encrypted because it is CHD when stored alongside a card reference |
 | `maskedPanDisplay` | Display only | Plaintext | No | `****-****-****-1234`; last 4 digits only, permitted by PCI DSS |
 | `cardNetwork` | Operational | Plaintext | No | `VISA`, `MASTERCARD`, `AMEX`, `ELO` |
 | `cardholderConsentTimestamp` | Legal record | Plaintext | No | Recorded at save-card time; required by PCI DSS Req 3.1 |
@@ -173,7 +217,11 @@ Stores tokenized card data. The PAN (Primary Account Number) is never stored. On
 
 ### cardTransactionQE
 
-Stores individual payment transactions. The account reference is encrypted and searchable, enabling fraud investigators to find all transactions for a customer without exposing the value to Atlas.
+**BIAN origin:** Card Transaction (SD-254)
+
+BIAN defines Card Transaction as the service domain that records and manages individual card payment events. Each document in this collection represents one payment attempt: its amount, channel, merchant, status, and the encrypted account reference that links it to the customer.
+
+**Why this collection is needed:** This is the primary event log of the payment flow and the main record a fraud investigator retrieves when looking for suspicious activity. The account reference is encrypted with QE:equality so investigators can find all transactions for a given customer without that value ever leaving the application in plaintext.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -190,7 +238,11 @@ Stores individual payment transactions. The account reference is encrypted and s
 
 ### cardTransactionSensitiveQE
 
-Raw data from the payment gateway and processor. Never exposed to the frontend. Linked to `cardTransactionQE` by the same `cardTransactionInstanceReference` key.
+**BIAN origin:** Card Transaction (SD-254), sensitive data partition
+
+Same partition logic as `customerAgreementSensitiveQE`. The raw payload from the payment gateway and the processor metadata contain authorization codes, network identifiers, and internal routing data that should not be accessible to all roles. Separating it into its own collection with the sensitive DEK ensures it is never returned in a standard transaction lookup.
+
+**Why this collection is needed:** Gateway payloads often contain data sensitive under bank operational policy even when not strictly PII or CHD. Keeping them in a QE:none collection means they are encrypted at rest and readable only when the correct DEK is explicitly provided, limiting the blast radius of any partial breach.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -201,7 +253,13 @@ Raw data from the payment gateway and processor. Never exposed to the frontend. 
 
 ### fraudDiagnosisCase
 
-Operational collection. Contains no PII directly. It holds references (UUIDs) to the protected collections, plus the case lifecycle, assessment, escalation record, and audit trail.
+**BIAN origin:** Fraud Diagnosis (SD-83)
+
+BIAN defines Fraud Diagnosis as the service domain that manages the lifecycle of fraud investigation cases: creation, assignment, escalation, resolution, and the audit trail of all actions taken. It is a distinct business capability from the transaction it originated from — a transaction records what happened in the payment network; a fraud case records what analysts do in response.
+
+**Why this collection is needed:** Keeping the investigation case separate from the transaction record preserves the immutability of the transaction (it reflects what the payment network reported) while allowing the case record to evolve freely as investigators work it. The case also aggregates links to both the transaction and the customer, making it the single point of truth for an investigation without duplicating or decrypting any protected data.
+
+**Why this collection has no QE:** It contains no PII or CHD directly. The `linkedCardTransactionReference` and `linkedCustomerAgreementReference` fields are UUIDs, not personal data. A UUID without its source collection and the corresponding DEK reveals nothing about the person or transaction behind it. The audit trail (`diagnosisActionLog`) is kept in plaintext intentionally: compliance requires it to be always readable, even in scenarios where DEKs are rotated or revoked.
 
 | Field | Classification | Mode | Notes |
 |---|---|---|---|
