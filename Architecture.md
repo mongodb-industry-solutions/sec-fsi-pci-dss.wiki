@@ -190,7 +190,7 @@ BIAN defines Customer Agreement as the service domain that maintains the product
 
 **BIAN origin:** Customer Agreement (SD-53), sensitive data partition
 
-This is not a separate BIAN Service Domain. It is a partition of Customer Agreement that holds fields subject to stricter access control. BIAN distinguishes between a Service Domain's operational data and data that carries additional behavioral constraints — in this case, fields that should only be visible under a formal escalation. The split into two collections implements that constraint at the cryptographic level: `customerAgreement` and `customerAgreementSensitive` use different DEKs, and the middleware only passes the sensitive DEK to Level 2 Investigator requests.
+This is not a separate BIAN Service Domain. It is a partition of Customer Agreement that holds fields subject to stricter access control. BIAN distinguishes between a Service Domain's operational data and data that carries additional behavioral constraints, in this case, fields that should only be visible under a formal escalation. The split into two collections implements that constraint at the cryptographic level: `customerAgreement` and `customerAgreementSensitive` use different DEKs, and the middleware only passes the sensitive DEK to Level 2 Investigator requests.
 
 **Why this collection is needed:** Residential address, government ID, and internal risk notes are high-sensitivity PII. Storing them alongside the searchable fields would mean any standard customer lookup could return them. A separate collection with a separate encryption key creates a boundary that no role misconfiguration can bypass: without the correct DEK, the fields are unreadable binary data regardless of database permissions.
 
@@ -206,7 +206,7 @@ This is not a separate BIAN Service Domain. It is a partition of Customer Agreem
 
 **BIAN origin:** Payment Card (SD-88)
 
-BIAN defines Payment Card as the service domain that manages the lifecycle of payment instruments issued to customers: issuance, activation, blocking, and the link between a card and the customer's agreement. It does not deal with individual transactions — that belongs to Card Transaction (SD-254).
+BIAN defines Payment Card as the service domain that manages the lifecycle of payment instruments issued to customers: issuance, activation, blocking, and the link between a card and the customer's agreement. It does not deal with individual transactions, that belongs to Card Transaction (SD-254).
 
 **Why this collection is needed:** A transaction references a card; a card references a customer. This collection is the link between those two. It holds the card token (not the real PAN), the masked display number for the UI, and the encrypted expiry date. For the recurring payment mandate (v4), it also holds the consent timestamp and mandate status required by PCI DSS Req 3.1 and 3.7.
 
@@ -268,7 +268,7 @@ Same partition logic as `customerAgreementSensitive`. The raw payload from the p
 
 **BIAN origin:** Fraud Diagnosis (SD-83)
 
-BIAN defines Fraud Diagnosis as the service domain that manages the lifecycle of fraud investigation cases: creation, assignment, escalation, resolution, and the audit trail of all actions taken. It is a distinct business capability from the transaction it originated from — a transaction records what happened in the payment network; a fraud case records what analysts do in response.
+BIAN defines Fraud Diagnosis as the service domain that manages the lifecycle of fraud investigation cases: creation, assignment, escalation, resolution, and the audit trail of all actions taken. It is a distinct business capability from the transaction it originated from a transaction records what happened in the payment network; a fraud case records what analysts do in response.
 
 **Why this collection is needed:** Keeping the investigation case separate from the transaction record preserves the immutability of the transaction (it reflects what the payment network reported) while allowing the case record to evolve freely as investigators work it. The case also aggregates links to both the transaction and the customer, making it the single point of truth for an investigation without duplicating or decrypting any protected data.
 
