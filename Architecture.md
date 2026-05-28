@@ -21,15 +21,15 @@ The application has three layers: a browser-based frontend, a backend API, and a
 
 ```
 +-------------------------------------+
-|         Browser / Demo UI           |
-|  Next.js frontend  (port 3000)      |
+|         Frontend | Demo UI          |
+|  Next.js / React.js  (port 3000)    |
 +----------------+--------------------+
                  | HTTPS / REST
                  v
 +-------------------------------------+       +------------------+
-|       Fastify API  (port 3001)      | <---> |    AWS KMS       |
+|       Backend | API  (port 3001)    | <---> |    AWS KMS       |
 |  Authentication, business logic,    |       |  Customer Master |
-|  QE-enabled MongoDB client          |       |  Key (CMK)       |
+|  Fastify, QE MongoDB client         |       |  Key (CMK)       |
 +----------------+--------------------+       +------------------+
                  | MongoDB Wire Protocol (TLS 1.3)
                  v
