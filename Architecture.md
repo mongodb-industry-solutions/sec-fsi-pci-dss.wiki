@@ -66,17 +66,17 @@ Each MongoDB collection is named after a BIAN Service Domain and suffixed with `
 
 | BIAN Service Domain | SD number | MongoDB collection |
 |---|---|---|
-| Party Authentication | SD-16 | `partyAuthenticationQE` |
-| Customer Agreement | SD-53 | `customerAgreementQE` |
-| Payment Card | SD-88 | `paymentCardQE` |
-| Card Transaction | SD-254 | `cardTransactionQE` |
+| Party Authentication | SD-16 | `partyAuthentication` |
+| Customer Agreement | SD-53 | `customerAgreement` |
+| Payment Card | SD-88 | `paymentCard` |
+| Card Transaction | SD-254 | `cardTransaction` |
 | Fraud Diagnosis | SD-83 | `fraudDiagnosisCase` |
 
 **2. Field names follow BIAN naming conventions.**
-BIAN defines a compound naming pattern: `<ServiceDomain><Qualifier><AttributeType>`. For example, `cardTransactionAccountReference` breaks down as Card Transaction (domain) + Account (qualifier) + Reference (attribute type). This verbosity is intentional: it removes ambiguity across teams, systems, and regulators. A field called `email` could mean many things; `customerEmailAddress` in the context of `customerAgreementQE` is unambiguous.
+BIAN defines a compound naming pattern: `<ServiceDomain><Qualifier><AttributeType>`. For example, `cardTransactionAccountReference` breaks down as Card Transaction (domain) + Account (qualifier) + Reference (attribute type). This verbosity is intentional: it removes ambiguity across teams, systems, and regulators. A field called `email` could mean many things; `customerEmailAddress` in the context of `customerAgreement` is unambiguous.
 
 **3. The separation into `*Sensitive` collections reflects BIAN's distinction between a Control Record and its Sensitive Behavior.**
-In BIAN, a Service Domain's Control Record holds the core operational data, while sensitive sub-records hold data that is subject to additional access controls. This maps directly onto the split between `customerAgreementQE` (searchable profile) and `customerAgreementSensitiveQE` (residential address, government ID). The split is not a database optimisation. It is a compliance boundary, and BIAN's model provided the natural place to draw it.
+In BIAN, a Service Domain's Control Record holds the core operational data, while sensitive sub-records hold data that is subject to additional access controls. This maps directly onto the split between `customerAgreement` (searchable profile) and `customerAgreementSensitive` (residential address, government ID). The split is not a database optimisation. It is a compliance boundary, and BIAN's model provided the natural place to draw it.
 
 **4. The fraud investigation workflow follows the BIAN Fraud Diagnosis Service Domain lifecycle.**
 BIAN defines Fraud Diagnosis as a distinct business service with its own case lifecycle: open, under review, escalated, resolved. The `fraudDiagnosisCase` collection and its status field (`fraudDiagnosisCaseStatus`) follow that lifecycle directly. The escalation path from Level 1 Analyst to Level 2 Investigator is not an arbitrary demo feature. It reflects how BIAN models the escalation behavior within this Service Domain.
@@ -88,12 +88,12 @@ When the recurring payment mandate was designed, the question was whether it nee
 
 | Collection | BIAN Service Domain | Purpose | QE Protected |
 |---|---|---|---|
-| `partyAuthenticationQE` | Party Authentication (SD-16) | Demo user accounts and login credentials | Yes |
-| `customerAgreementQE` | Customer Agreement (SD-53) | Customer profile and searchable PII | Yes |
-| `customerAgreementSensitiveQE` | Customer Agreement: Sensitive | High-sensitivity PII revealed only on escalation | Yes |
-| `paymentCardQE` | Payment Card (SD-88) | Tokenized card data and cardholder consent | Yes |
-| `cardTransactionQE` | Card Transaction (SD-254) | Payment transaction records with searchable account reference | Yes |
-| `cardTransactionSensitiveQE` | Card Transaction: Sensitive | Raw gateway payload and processor metadata | Yes |
+| `partyAuthentication` | Party Authentication (SD-16) | Demo user accounts and login credentials | Yes |
+| `customerAgreement` | Customer Agreement (SD-53) | Customer profile and searchable PII | Yes |
+| `customerAgreementSensitive` | Customer Agreement: Sensitive | High-sensitivity PII revealed only on escalation | Yes |
+| `paymentCard` | Payment Card (SD-88) | Tokenized card data and cardholder consent | Yes |
+| `cardTransaction` | Card Transaction (SD-254) | Payment transaction records with searchable account reference | Yes |
+| `cardTransactionSensitive` | Card Transaction: Sensitive | Raw gateway payload and processor metadata | Yes |
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases and audit trail | No (operational data only) |
 
 The `*Sensitive` collections are split from their parent to enforce a hard access boundary: the Level 1 Analyst role never receives a DEK (Data Encryption Key) that can decrypt sensitive collections. Access to those fields requires Level 2 escalation.
@@ -114,7 +114,7 @@ The `*Sensitive` collections are split from their parent to enforce a hard acces
 
 ---
 
-### partyAuthenticationQE
+### partyAuthentication
 
 **BIAN origin:** Party Authentication (SD-16)
 
@@ -124,42 +124,47 @@ BIAN defines Party Authentication as the service domain responsible for managing
 
 **Understanding the field naming convention**
 
-Looking at this collection for the first time, the naming may seem redundant or inconsistent:
+Looking at this collection for the first time, the naming may seem redundant:
 
 ```
-Collection:  partyAuthenticationQE
-Fields:      authenticationUserEmailAddress
-             authenticationPasswordHash
-             authenticationUserRole
-             authenticationUserName
+Collection:  partyAuthentication
+Fields:      partyAuthenticationUserEmailAddress
+             partyAuthenticationCredentialHash
+             partyAuthenticationUserRole
+             partyAuthenticationUserName
+             partyAuthenticationLoginDomain
+             partyAuthenticationAccountStatus
 ```
 
-Three things explain this:
+Every field repeats the full `partyAuthentication` prefix. This is intentional and follows BIAN's compound naming rule: `<ControlRecord><Qualifier><AttributeType>`.
 
-**1. The collection name and the field prefix are different by design.**
-The collection is named after the full BIAN Service Domain: `partyAuthentication` (Party Authentication SD-16). The `QE` suffix is added operationally to signal that Queryable Encryption is active — it is not part of the BIAN name. The fields, however, use `authentication` as their prefix, not `partyAuthentication`. This is because in BIAN's compound naming convention, field names are prefixed with the **primary business concept** of the data, not the full Service Domain name. "Party" in the SD name identifies which domain owns authentication for external parties; it is a domain-level qualifier. The data inside the collection is always about authentication, so the field prefix uses that concept alone.
+**Why the full prefix and not just `authentication`.**
+The collection is named after the BIAN Service Domain "Party Authentication" (SD-16). In BIAN's convention, fields within a Control Record carry the **full Control Record name** as prefix, not a shortened form. This makes every field globally unambiguous: in a bank with hundreds of tables and dozens of integration partners, `partyAuthenticationUserEmailAddress` is unmistakable, while `email` or `userEmail` is not. Consistency also means any automated tooling or compliance scanner can identify the owning SD from any field name alone.
 
-**2. The compound naming pattern is intentional, not redundant.**
-BIAN defines a naming convention: `<BusinessConcept><Qualifier><AttributeType>`. Applied here:
-- `authentication` = the business concept (this data belongs to the authentication domain)
-- `User` = the qualifier (it is the user's data, not an authentication method or a session record)
-- `EmailAddress` / `Role` / `Name` = the attribute type
+**How the pattern decomposes.**
+BIAN naming: `<ControlRecord><Qualifier><AttributeType>`:
+- `partyAuthentication` = Control Record (the SD prefix)
+- `User` = qualifier (whose data: the user, not a session or method)
+- `EmailAddress` / `UserRole` / `UserName` = attribute type
 
-The result reads as a self-describing phrase: *"the email address of the user in the authentication domain."* This verbosity is intentional: in a bank with hundreds of systems and dozens of teams, a field called `email` is ambiguous. `authenticationUserEmailAddress` is not.
+**`partyAuthenticationCredentialHash` is an implementation extension.**
+BIAN defines authentication credentials abstractly as `partyAuthenticationCredential`. "Hash" is an implementation detail (bcrypt, 12 rounds). The field name uses the correct SD prefix and makes the storage format explicit, but `CredentialHash` is not a BIAN-defined attribute type. It is marked as an implementation extension in the data model.
 
-**3. `authenticationPasswordHash` is a partial exception.**
-This field uses the BIAN prefix pattern (`authentication`) but the rest of the name (`PasswordHash`) is an implementation-specific term, not from BIAN's vocabulary. BIAN defines authentication credentials abstractly, something like `authenticationCredential`. The fact that it is specifically a bcrypt-hashed password is a technology decision. The field name was kept descriptive for developer clarity rather than strict BIAN alignment. A strictly BIAN name would be `authenticationCredential`; what is stored inside it (a bcrypt hash) would be an implementation detail documented separately.
+**`partyAuthenticationUserRole` and `partyAuthenticationLoginDomain` are non-BIAN additions.**
+BIAN SD-16 does not define application roles or authentication domains. These fields are required by the demo to enforce role-based access and to support MS Entra ID delegation (v2). They follow the naming convention and carry the SD prefix, but the concepts themselves are implementation-specific.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
-| `authenticationUserEmailAddress` | PII | QE:equality | Yes | Login lookup by email; BIAN naming: authentication + User + EmailAddress |
-| `authenticationPasswordHash` | Security credential | bcrypt hash | No | 12-round bcrypt; implementation-specific name, not strict BIAN |
-| `authenticationUserRole` | Operational | Plaintext | No | `customer`, `level1_analyst`, `level2_investigator`, `security_auditor` |
-| `authenticationUserName` | Display | Plaintext | No | First and last name for UI display |
+| `partyAuthenticationUserEmailAddress` | PII | QE:equality | Yes | Login lookup by email; BIAN: partyAuthentication + User + EmailAddress |
+| `partyAuthenticationCredentialHash` | Security credential | bcrypt hash | No | 12-round bcrypt; BIAN-prefixed implementation extension |
+| `partyAuthenticationUserRole` | Operational | Plaintext | No | Non-BIAN addition: `customer`, `level1_analyst`, `level2_investigator`, `security_auditor` |
+| `partyAuthenticationUserName` | Display | Plaintext | No | First and last name for UI display |
+| `partyAuthenticationLoginDomain` | Operational | Plaintext | No | Non-BIAN addition: `local` or `msentra` (MS Entra ID, v2) |
+| `partyAuthenticationAccountStatus` | Operational | Plaintext | No | `active`, `suspended` |
 
 ---
 
-### customerAgreementQE
+### customerAgreement
 
 **BIAN origin:** Customer Agreement (SD-53)
 
@@ -174,28 +179,30 @@ BIAN defines Customer Agreement as the service domain that maintains the product
 | `customerAgreementReference` | Account reference | QE:equality | Yes | Bank account number equivalent |
 | `customerName` | PII (low sensitivity) | Plaintext | No | Becomes QE:equality in v2 |
 | `customerSegment` | Operational | Plaintext | No | `retail`, `premium`, `corporate`, `sme` |
-| `agreementStatus` | Operational | Plaintext | No | `active`, `suspended`, `closed` |
+| `customerAgreementStatus` | Operational | Plaintext | No | `active`, `suspended`, `closed` |
+| `customerAgreementEnrollmentDate` | Operational | Plaintext | No | Date the customer enrolled |
+| `customerAgreementPreferredLanguage` | Operational | Plaintext | No | ISO 639-1 language code |
 | `preferredPaymentCardReference` | FK | Plaintext | No | Link to saved card (v4 recurring payment) |
 
 ---
 
-### customerAgreementSensitiveQE
+### customerAgreementSensitive
 
 **BIAN origin:** Customer Agreement (SD-53), sensitive data partition
 
-This is not a separate BIAN Service Domain. It is a partition of Customer Agreement that holds fields subject to stricter access control. BIAN distinguishes between a Service Domain's operational data and data that carries additional behavioral constraints — in this case, fields that should only be visible under a formal escalation. The split into two collections implements that constraint at the cryptographic level: `customerAgreementQE` and `customerAgreementSensitiveQE` use different DEKs, and the middleware only passes the sensitive DEK to Level 2 Investigator requests.
+This is not a separate BIAN Service Domain. It is a partition of Customer Agreement that holds fields subject to stricter access control. BIAN distinguishes between a Service Domain's operational data and data that carries additional behavioral constraints — in this case, fields that should only be visible under a formal escalation. The split into two collections implements that constraint at the cryptographic level: `customerAgreement` and `customerAgreementSensitive` use different DEKs, and the middleware only passes the sensitive DEK to Level 2 Investigator requests.
 
 **Why this collection is needed:** Residential address, government ID, and internal risk notes are high-sensitivity PII. Storing them alongside the searchable fields would mean any standard customer lookup could return them. A separate collection with a separate encryption key creates a boundary that no role misconfiguration can bypass: without the correct DEK, the fields are unreadable binary data regardless of database permissions.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
-| `residentialAddressFull` | PII (high) | QE:none | No | Full address object: street, city, postal code, country |
+| `customerAgreementResidentialAddress` | PII (high) | QE:none | No | Full address object: street, city, postal code, country |
 | `governmentIdentificationReference` | PII (high) | QE:none | No | National ID or passport reference |
-| `internalRiskProfileNotes` | Internal sensitive | QE:none | No | Analyst notes; never exposed to Level 1 |
+| `customerAgreementRiskNotes` | Internal sensitive | QE:none | No | Analyst notes; never exposed to Level 1 |
 
 ---
 
-### paymentCardQE
+### paymentCard
 
 **BIAN origin:** Payment Card (SD-88)
 
@@ -206,16 +213,20 @@ BIAN defines Payment Card as the service domain that manages the lifecycle of pa
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
 | `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | A surrogate for the PAN, not the PAN itself. Not CHD under PCI DSS v4.0. |
-| `cardExpirationDate` | CHD (Cardholder Data) | QE:none | No | MM/YY format; encrypted because it is CHD when stored alongside a card reference |
-| `maskedPanDisplay` | Display only | Plaintext | No | `****-****-****-1234`; last 4 digits only, permitted by PCI DSS |
-| `cardNetwork` | Operational | Plaintext | No | `VISA`, `MASTERCARD`, `AMEX`, `ELO` |
-| `cardholderConsentTimestamp` | Legal record | Plaintext | No | Recorded at save-card time; required by PCI DSS Req 3.1 |
-| `mandateStatus` | Operational | Plaintext | No | `active`, `cancelled`, `expired`; drives Req 3.7 purge logic |
+| `paymentCardExpirationDate` | CHD (Cardholder Data) | QE:none | No | MM/YY format; encrypted because it is CHD when stored alongside a card reference |
+| `paymentCardMaskedPanDisplay` | Display only | Plaintext | No | `****-****-****-1234`; last 4 digits only, permitted by PCI DSS |
+| `paymentCardNetwork` | Operational | Plaintext | No | `VISA`, `MASTERCARD`, `AMEX`, `ELO` |
+| `paymentCardStatus` | Operational | Plaintext | No | `active`, `blocked`, `expired`, `pending_activation` |
+| `paymentCardIssuanceDateTime` | Operational | Plaintext | No | Date the card was issued |
+| `paymentCardIsPreferred` | Operational | Plaintext | No | `true` when saved as preferred payment method |
+| `paymentCardConsentDateTime` | Legal record | Plaintext | No | Recorded at save-card time; required by PCI DSS Req 3.1 |
+| `paymentCardMandateStatus` | Operational | Plaintext | No | `active`, `cancelled`, `expired`; drives Req 3.7 purge logic |
+| `paymentCardMandateExpiryDate` | Operational | Plaintext | No | Auto-purge trigger for Req 3.7 |
 | CVV / PIN | SAD (Sensitive Auth Data) | **Never stored** | n/a | Prohibited at all API endpoints |
 
 ---
 
-### cardTransactionQE
+### cardTransaction
 
 **BIAN origin:** Card Transaction (SD-254)
 
@@ -226,21 +237,23 @@ BIAN defines Card Transaction as the service domain that records and manages ind
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
 | `cardTransactionAccountReference` | Account reference / PII | QE:equality | Yes | Fraud investigation search key |
-| `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | Same token as in paymentCardQE; plaintext by PCI DSS design |
-| `transactionAmount` | Operational | Plaintext | No | Amount + ISO 4217 currency code. Becomes QE:range in v2. |
-| `transactionDateTime` | Operational | Plaintext | No | Indexed for time-range queries |
-| `transactionStatus` | Operational | Plaintext | No | `authorized`, `declined`, `pending`, `settled`, `disputed` |
-| `merchantName` | Operational | Plaintext | No | |
-| `merchantCategoryCode` | Operational | Plaintext | No | MCC code; used for fraud auto-trigger logic |
-| `maskedPanDisplay` | Display only | Plaintext | No | Display copy; same value as in paymentCardQE |
+| `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | Same token as in paymentCard; plaintext by PCI DSS design |
+| `cardTransactionAmount` | Operational | Plaintext | No | Object: `{ amount: number, currency: string }` (ISO 4217). Becomes QE:range in v2. |
+| `cardTransactionDateTime` | Operational | Plaintext | No | Indexed for time-range queries |
+| `cardTransactionStatus` | Operational | Plaintext | No | `authorized`, `declined`, `pending`, `settled`, `disputed` |
+| `cardTransactionChannel` | Operational | Plaintext | No | `online`, `pos`, `contactless`, `atm` |
+| `cardTransactionMerchantName` | Operational | Plaintext | No | Merchant display name |
+| `cardTransactionMerchantCategoryCode` | Operational | Plaintext | No | MCC code; used for fraud auto-trigger logic |
+| `cardTransactionInitiationType` | Operational | Plaintext | No | `customerInitiated` or `merchantInitiated` (v4 recurring payment) |
+| `cardTransactionMaskedPanDisplay` | Display only | Plaintext | No | Display copy; same value as `paymentCardMaskedPanDisplay` |
 
 ---
 
-### cardTransactionSensitiveQE
+### cardTransactionSensitive
 
 **BIAN origin:** Card Transaction (SD-254), sensitive data partition
 
-Same partition logic as `customerAgreementSensitiveQE`. The raw payload from the payment gateway and the processor metadata contain authorization codes, network identifiers, and internal routing data that should not be accessible to all roles. Separating it into its own collection with the sensitive DEK ensures it is never returned in a standard transaction lookup.
+Same partition logic as `customerAgreementSensitive`. The raw payload from the payment gateway and the processor metadata contain authorization codes, network identifiers, and internal routing data that should not be accessible to all roles. Separating it into its own collection with the sensitive DEK ensures it is never returned in a standard transaction lookup.
 
 **Why this collection is needed:** Gateway payloads often contain data sensitive under bank operational policy even when not strictly PII or CHD. Keeping them in a QE:none collection means they are encrypted at rest and readable only when the correct DEK is explicitly provided, limiting the blast radius of any partial breach.
 
@@ -263,8 +276,8 @@ BIAN defines Fraud Diagnosis as the service domain that manages the lifecycle of
 
 | Field | Classification | Mode | Notes |
 |---|---|---|---|
-| `linkedCardTransactionReference` | FK | Plaintext | UUID pointing to `cardTransactionQE` |
-| `linkedCustomerAgreementReference` | FK | Plaintext | UUID pointing to `customerAgreementQE` |
+| `linkedCardTransactionReference` | FK | Plaintext | UUID pointing to `cardTransaction` |
+| `linkedCustomerAgreementReference` | FK | Plaintext | UUID pointing to `customerAgreement` |
 | `fraudDiagnosisCaseStatus` | Operational | Plaintext | `open`, `under_review`, `escalated`, `resolved_cleared`, `resolved_fraud`, `closed` |
 | `fraudDiagnosisCaseSeverity` | Operational | Plaintext | `low`, `medium`, `high`, `critical` |
 | `diagnosisActionLog` | Audit trail | Plaintext | Append-only array of timestamped events |
@@ -276,12 +289,12 @@ BIAN defines Fraud Diagnosis as the service domain that manages the lifecycle of
 
 ```mermaid
 erDiagram
-    partyAuthenticationQE {
+    partyAuthentication {
         string partyAuthenticationInstanceReference PK
         string authenticationUserEmailAddress "QE:equality"
         string authenticationUserRole
     }
-    customerAgreementQE {
+    customerAgreement {
         string customerAgreementInstanceReference PK
         string customerEmailAddress "QE:equality"
         string customerMobilePhoneNumber "QE:equality"
@@ -289,27 +302,27 @@ erDiagram
         string customerName
         string preferredPaymentCardReference FK
     }
-    customerAgreementSensitiveQE {
+    customerAgreementSensitive {
         string customerAgreementInstanceReference FK
         object residentialAddressFull "QE:none"
         string governmentIdentificationReference "QE:none"
         string internalRiskProfileNotes "QE:none"
     }
-    paymentCardQE {
+    paymentCard {
         string paymentCardInstanceReference PK
         string customerAgreementInstanceReference FK
         string paymentCardReference
         string cardExpirationDate "QE:none"
         string maskedPanDisplay
     }
-    cardTransactionQE {
+    cardTransaction {
         string cardTransactionInstanceReference PK
         string paymentCardReference FK
         string cardTransactionAccountReference "QE:equality"
         number transactionAmount
         string transactionStatus
     }
-    cardTransactionSensitiveQE {
+    cardTransactionSensitive {
         string cardTransactionInstanceReference FK
         object rawGatewayPayload "QE:none"
         object processorTransactionMetadata "QE:none"
@@ -323,13 +336,13 @@ erDiagram
         string fraudDiagnosisCaseStatus
     }
 
-    customerAgreementQE ||--|| customerAgreementSensitiveQE : "sensitive extension"
-    customerAgreementQE ||--o{ paymentCardQE : "owns"
-    paymentCardQE ||--o{ cardTransactionQE : "used in"
-    cardTransactionQE ||--|| cardTransactionSensitiveQE : "sensitive extension"
-    cardTransactionQE ||--o{ fraudDiagnosisCase : "triggers"
-    customerAgreementQE ||--o{ fraudDiagnosisCase : "subject of"
-    partyAuthenticationQE ||--o{ fraudDiagnosisCase : "handles"
+    customerAgreement ||--|| customerAgreementSensitive : "sensitive extension"
+    customerAgreement ||--o{ paymentCard : "owns"
+    paymentCard ||--o{ cardTransaction : "used in"
+    cardTransaction ||--|| cardTransactionSensitive : "sensitive extension"
+    cardTransaction ||--o{ fraudDiagnosisCase : "triggers"
+    customerAgreement ||--o{ fraudDiagnosisCase : "subject of"
+    partyAuthentication ||--o{ fraudDiagnosisCase : "handles"
 ```
 
 **Reading the diagram:**
