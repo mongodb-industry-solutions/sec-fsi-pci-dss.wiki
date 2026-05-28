@@ -1,6 +1,6 @@
 # Architecture Overview
 
-This document describes the structure of the FSI PCI DSS Payment Security Demo: what data it stores, how that data is protected, and how the components interact. It is written for a non-engineering audience — security reviewers, compliance officers, and FSI prospects who want to understand the system without reading source code.
+This document describes the structure of the FSI PCI DSS Payment Security Demo: what data it stores, how that data is protected, and how the components interact. It is written for a non-engineering audience: security reviewers, compliance officers, and FSI prospects who want to understand the system without reading source code.
 
 ---
 
@@ -51,7 +51,38 @@ The application has three layers: a browser-based frontend, a backend API, and a
 
 ## 2. Data Architecture
 
-The data model follows **BIAN** (Banking Industry Architecture Network) naming conventions. BIAN is an international standard for banking service domain definitions. Each collection maps to a BIAN Service Domain.
+### What is BIAN and why does it matter here
+
+**BIAN** (Banking Industry Architecture Network) is an international non-profit that publishes a standard reference architecture for banking. Its core output is a catalogue of **Service Domains**: precisely defined business capabilities that any bank, regardless of vendor or technology, performs. Each Service Domain has a canonical name, a set of standard field names, and a defined lifecycle.
+
+Using BIAN has a practical consequence for a security demo: it means the data model is not invented for the demo. Every collection name, every field name, and every relationship between entities corresponds to a concept that a bank architect, a QSA, or an FSI prospect will already recognise. When a fraud investigator sees `fraudDiagnosisCase` or `customerAgreementReference`, they understand what those mean without needing a glossary.
+
+### How BIAN shaped the final solution
+
+BIAN influenced five concrete decisions in this design:
+
+**1. Collection names map directly to Service Domains.**
+Each MongoDB collection is named after a BIAN Service Domain and suffixed with `QE` to signal that Queryable Encryption is active. This makes it unambiguous during a demo or a QSA review which business entity is being discussed.
+
+| BIAN Service Domain | SD number | MongoDB collection |
+|---|---|---|
+| Party Authentication | SD-16 | `partyAuthenticationQE` |
+| Customer Agreement | SD-53 | `customerAgreementQE` |
+| Payment Card | SD-88 | `paymentCardQE` |
+| Card Transaction | SD-254 | `cardTransactionQE` |
+| Fraud Diagnosis | SD-83 | `fraudDiagnosisCase` |
+
+**2. Field names follow BIAN naming conventions.**
+BIAN defines a compound naming pattern: `<ServiceDomain><Qualifier><AttributeType>`. For example, `cardTransactionAccountReference` breaks down as Card Transaction (domain) + Account (qualifier) + Reference (attribute type). This verbosity is intentional: it removes ambiguity across teams, systems, and regulators. A field called `email` could mean many things; `customerEmailAddress` in the context of `customerAgreementQE` is unambiguous.
+
+**3. The separation into `*Sensitive` collections reflects BIAN's distinction between a Control Record and its Sensitive Behavior.**
+In BIAN, a Service Domain's Control Record holds the core operational data, while sensitive sub-records hold data that is subject to additional access controls. This maps directly onto the split between `customerAgreementQE` (searchable profile) and `customerAgreementSensitiveQE` (residential address, government ID). The split is not a database optimisation. It is a compliance boundary, and BIAN's model provided the natural place to draw it.
+
+**4. The fraud investigation workflow follows the BIAN Fraud Diagnosis Service Domain lifecycle.**
+BIAN defines Fraud Diagnosis as a distinct business service with its own case lifecycle: open, under review, escalated, resolved. The `fraudDiagnosisCase` collection and its status field (`fraudDiagnosisCaseStatus`) follow that lifecycle directly. The escalation path from Level 1 Analyst to Level 2 Investigator is not an arbitrary demo feature. It reflects how BIAN models the escalation behavior within this Service Domain.
+
+**5. The recurring payment design (v4) fits into existing BIAN Service Domains without a new collection.**
+When the recurring payment mandate was designed, the question was whether it needed a new `mandateAgreement` collection. BIAN's model says no: a customer's authorization to charge a card for future payments is a behavioral feature of the Customer Agreement (SD-53) and the Payment Card (SD-88), not a new entity. This kept the data model flat and avoided introducing non-standard collections.
 
 ### Collections overview
 
@@ -59,13 +90,13 @@ The data model follows **BIAN** (Banking Industry Architecture Network) naming c
 |---|---|---|---|
 | `partyAuthenticationQE` | Party Authentication (SD-16) | Demo user accounts and login credentials | Yes |
 | `customerAgreementQE` | Customer Agreement (SD-53) | Customer profile and searchable PII | Yes |
-| `customerAgreementSensitiveQE` | Customer Agreement — Sensitive | High-sensitivity PII revealed only on escalation | Yes |
+| `customerAgreementSensitiveQE` | Customer Agreement: Sensitive | High-sensitivity PII revealed only on escalation | Yes |
 | `paymentCardQE` | Payment Card (SD-88) | Tokenized card data and cardholder consent | Yes |
 | `cardTransactionQE` | Card Transaction (SD-254) | Payment transaction records with searchable account reference | Yes |
-| `cardTransactionSensitiveQE` | Card Transaction — Sensitive | Raw gateway payload and processor metadata | Yes |
+| `cardTransactionSensitiveQE` | Card Transaction: Sensitive | Raw gateway payload and processor metadata | Yes |
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases and audit trail | No (operational data only) |
 
-The `*Sensitive*` collections are split from their parent to enforce a hard access boundary: the Level 1 Analyst role never receives a DEK (Data Encryption Key) that can decrypt sensitive collections. Access to those fields requires Level 2 escalation.
+The `*Sensitive` collections are split from their parent to enforce a hard access boundary: the Level 1 Analyst role never receives a DEK (Data Encryption Key) that can decrypt sensitive collections. Access to those fields requires Level 2 escalation.
 
 ---
 
