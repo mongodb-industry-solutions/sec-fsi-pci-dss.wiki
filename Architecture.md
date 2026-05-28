@@ -201,7 +201,7 @@ Raw data from the payment gateway and processor. Never exposed to the frontend. 
 
 ### fraudDiagnosisCase
 
-Operational collection. Contains no PII directly — it holds references (UUIDs) to the protected collections, plus the case lifecycle, assessment, escalation record, and audit trail.
+Operational collection. Contains no PII directly. It holds references (UUIDs) to the protected collections, plus the case lifecycle, assessment, escalation record, and audit trail.
 
 | Field | Classification | Mode | Notes |
 |---|---|---|---|
@@ -275,8 +275,8 @@ erDiagram
 ```
 
 **Reading the diagram:**
-- `||--||` — one-to-one relationship
-- `||--o{` — one-to-many relationship
+- `||--||`: one-to-one relationship
+- `||--o{`: one-to-many relationship
 - The `*Sensitive` collections are extensions: they hold fields that require higher access, identified by the same primary key as the parent collection.
 
 ---
@@ -315,11 +315,11 @@ The system uses two separate Data Encryption Keys to enforce a separation betwee
 | **DEK-lookup** | QE:equality fields across all collections | Any authenticated backend request |
 | **DEK-sensitive** | QE:none fields in `*Sensitive` collections and `cardExpirationDate` | Level 2 Investigator role only (enforced in API middleware) |
 
-This means a Level 1 Analyst can search by email or phone and retrieve the transaction record, but cannot access the residential address, government ID, or raw gateway payload — the middleware never passes DEK-sensitive to the QE client for Level 1 requests.
+This means a Level 1 Analyst can search by email or phone and retrieve the transaction record, but cannot access the residential address, government ID, or raw gateway payload. The middleware never passes DEK-sensitive to the QE client for Level 1 requests.
 
 ### What revoking the CMK does
 
-Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected fields unreadable from every system** — including Atlas itself, the API, and any backup. This is a cryptographic guarantee, not a policy control.
+Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected fields unreadable from every system**, including Atlas itself, the API, and any backup. This is a cryptographic guarantee, not a policy control.
 
 ---
 
@@ -332,6 +332,6 @@ Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected f
 | `level2_investigator` | Yes | Yes | Yes | N/A | Full |
 | `security_auditor` | Read-only | Read-only | No | No | Full, all cases |
 
-The role is encoded in the JWT issued at login. The API middleware enforces it server-side — the frontend cannot grant itself a higher role.
+The role is encoded in the JWT issued at login. The API middleware enforces it server-side. The frontend cannot grant itself a higher role.
 
 In v2 this model is extended with escalation workflow: a Level 1 Analyst explicitly requests escalation, which triggers a Level 2 Investigator assignment and logs the event in the case audit trail.

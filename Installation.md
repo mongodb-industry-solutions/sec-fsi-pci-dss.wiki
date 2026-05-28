@@ -5,7 +5,7 @@
 
 - 🟢 Node.js 20 LTS or higher
 - 🐳 Docker + Docker Compose
-- 🍃 MongoDB Atlas cluster (M10 or higher — free tier does not support Queryable Encryption)
+- 🍃 MongoDB Atlas cluster (M10 or higher; free tier does not support Queryable Encryption)
 - 🔑 AWS KMS key **or** `KMS_PROVIDER=local` for offline development (see §1)
 
 ---
@@ -27,7 +27,7 @@ Open `.env` and set at minimum:
 | `KMS_PROVIDER` | Yes | `aws` (default) or `local` (offline dev) |
 | `LOCAL_MASTER_KEY_BASE64` | When `KMS_PROVIDER=local` | Generate: `node -e "require('crypto').randomBytes(96).toString('base64')"` |
 | `AWS_ACCESS_KEY_ID` | When `KMS_PROVIDER=aws` | IAM user with KMS Decrypt permission |
-| `AWS_SECRET_ACCESS_KEY` | When `KMS_PROVIDER=aws` | — |
+| `AWS_SECRET_ACCESS_KEY` | When `KMS_PROVIDER=aws` | (same IAM user as above) |
 | `AWS_CMK_ARN` | When `KMS_PROVIDER=aws` | ARN of your Customer Master Key |
 | `AWS_REGION` | When `KMS_PROVIDER=aws` | e.g. `us-east-1` |
 | `JWT_SECRET` | Yes | Generate: `node -e "require('crypto').randomBytes(32).toString('hex')"` |
@@ -63,7 +63,7 @@ npm run install:all
 ## 3. 🗄️ Set Up the Database
 
 ```bash
-npm run setup:db   # Creates QE collections, key vault, indexes — run once per cluster
+npm run setup:db   # Creates QE collections, key vault, indexes; run once per cluster
 npm run seed       # Inserts synthetic BIAN-compliant demo data (idempotent)
 ```
 
@@ -94,8 +94,8 @@ The test suite is organised in three levels following the IST demo testing pyram
 test/
 ├── setup.ts                        ← global Vitest setup
 ├── backend/
-│   ├── unit/services/              ← service layer — mocked DB, no Atlas required
-│   └── integration/routes/         ← API routes — requires TEST_MONGODB_URI
+│   ├── unit/services/              ← service layer, mocked DB, no Atlas required
+│   └── integration/routes/         ← API routes, requires TEST_MONGODB_URI
 └── frontend/
     ├── unit/lib/                   ← auth helpers, constants, API client
     └── e2e/                        ← Playwright browser flows
@@ -103,7 +103,7 @@ test/
 
 ### 5.1 Unit Tests
 
-Run against mocked dependencies — **no Atlas connection required**.
+Run against mocked dependencies. **No Atlas connection required**.
 
 ```bash
 npm run test:unit
@@ -126,7 +126,7 @@ What is covered:
 
 Spin up a real Fastify app against a test Atlas cluster with QE active.
 
-**Requires `TEST_MONGODB_URI` to be set** — tests skip gracefully when the variable is absent, so CI can run without Atlas.
+**Requires `TEST_MONGODB_URI` to be set**. Tests skip gracefully when the variable is absent, so CI can run without Atlas.
 
 ```bash
 # Set the test cluster URI (separate from your demo cluster is recommended)
@@ -160,7 +160,7 @@ npm run test:watch
 
 ### 5.5 🎭 E2E Tests (Playwright)
 
-Browser-driven tests covering the primary demo flows. **Requires the frontend dev server** — Playwright starts it automatically when running locally.
+Browser-driven tests covering the primary demo flows. **Requires the frontend dev server**. Playwright starts it automatically when running locally.
 
 ```bash
 # One-time browser install (first run only)
@@ -222,8 +222,8 @@ Before merging or releasing, confirm:
 | `npm run setup:db` | Create QE collections, key vault, indexes |
 | `npm run seed` | Insert synthetic demo data (idempotent) |
 | `npm test` | Run unit + integration tests (Vitest) |
-| `npm run test:unit` | Unit tests only — no Atlas required |
-| `npm run test:integration` | Integration tests — requires `TEST_MONGODB_URI` |
+| `npm run test:unit` | Unit tests only, no Atlas required |
+| `npm run test:integration` | Integration tests, requires `TEST_MONGODB_URI` |
 | `npm run test:e2e` | Playwright E2E tests |
 | `npm run test:e2e:ui` | Playwright interactive UI |
 | `npm run test:watch` | Vitest watch mode |
@@ -238,7 +238,7 @@ VS Code debug configurations are provided in `.vscode/launch.json`:
 |---|---|
 | `Backend: Debug (ts-node-dev)` | Launches Fastify with `--inspect` on port 9229 |
 | `Frontend: Debug Next.js` | Launches Next.js with `--inspect` on port 9230 |
-| `Full Stack: Backend + Frontend` | Compound — starts both simultaneously |
+| `Full Stack: Backend + Frontend` | Compound: starts both simultaneously |
 | `Backend: Run Jest Unit Tests` | Runs `test:unit` with the VS Code debugger attached |
 | `Backend: Run Jest Integration Tests` | Runs `test:integration` with the VS Code debugger attached |
 | `Backend: Attach to Running (port 9229)` | Attach to an already-running backend process |
