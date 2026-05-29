@@ -33,6 +33,32 @@ Open `.env` and set at minimum:
 | `JWT_SECRET` | Yes | Generate: `node -e "require('crypto').randomBytes(32).toString('hex')"` |
 | `NEXT_PUBLIC_API_URL` | Yes | `http://localhost:3001` for local dev |
 
+### 🔐 MongoDB QE Shared Library (`crypt_shared`)
+
+MongoDB Queryable Encryption requires a shared library (`mongo_crypt_v1`) that is **not** bundled with the npm packages.
+
+**Step 1 — Download the library:**
+
+Go to [mongodb.com/try/download/enterprise](https://www.mongodb.com/try/download/enterprise)  
+→ Select your platform → **"Cryptography Library (crypt_shared)"**
+
+**Step 2 — Add to `.env`:**
+
+```bash
+# Windows
+MONGODB_CRYPT_SHARED_LIB_PATH=C:/Program Files/MongoDB/Shared Library/bin/mongo_crypt_v1.dll
+
+# macOS
+MONGODB_CRYPT_SHARED_LIB_PATH=/usr/local/lib/mongo_crypt_v1.dylib
+
+# Linux
+MONGODB_CRYPT_SHARED_LIB_PATH=/usr/lib/mongo_crypt_v1.so
+```
+
+> If `MONGODB_CRYPT_SHARED_LIB_PATH` is not set, the backend will try common default install paths automatically. If the library is not found anywhere, it logs a warning with download instructions.
+
+---
+
 ### 🔑 Local KMS (no AWS required)
 
 Use the built-in generator — it produces the correct 96-byte key in a single command:
