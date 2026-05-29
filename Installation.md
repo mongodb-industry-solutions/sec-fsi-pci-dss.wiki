@@ -248,7 +248,8 @@ Before merging or releasing, confirm:
 | `npm run setup` | Install root + frontend + backend dependencies |
 | `npm run setup:key` | **Generate a 96-byte `LOCAL_MASTER_KEY_BASE64`** for offline/local KMS |
 | `npm run setup:db` | Create QE collections, provision DEKs and indexes |
-| `npm run setup:seed` | Insert synthetic demo data (idempotent: safe to re-run) |
+| `npm run setup:seed` | Insert synthetic demo data (auto-generates JSON files if missing; idempotent) |
+| `npm run setup:generate` | Re-generate fresh JSON seed data files (use before re-seeding with new data) |
 | `npm run dev` | Start frontend and backend concurrently (hot reload) |
 | `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
 | `npm run dev:backend` | Start only the Fastify API (:3001) |
