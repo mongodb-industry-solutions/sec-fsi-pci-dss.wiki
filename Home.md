@@ -82,6 +82,18 @@ To begin the process of testing, installation, and execution, please follow the 
 Once running, verify the stack:
 
 ```bash
+# 1. Install dependencies
+npm run setup
+
+# 2. Set up database (QE collections, DEKs, indexes)
+npm run setup:db
+
+# 3. Seed demo data
+npm run setup:seed
+
+# 4. Start dev servers (hot reload)
+npm run dev
+
 # Health check (no auth required)
 curl http://localhost:3001/api/v1/system/health
 

@@ -54,7 +54,7 @@ LOCAL_MASTER_KEY_BASE64=<your-generated-key>
 ## 2. 📦 Install Dependencies
 
 ```bash
-npm run install:all
+npm run setup
 # Installs root + frontend + backend node_modules
 ```
 
@@ -63,8 +63,8 @@ npm run install:all
 ## 3. 🗄️ Set Up the Database
 
 ```bash
-npm run setup:db   # Creates QE collections, key vault, indexes; run once per cluster
-npm run seed       # Inserts synthetic BIAN-compliant demo data (idempotent)
+npm run setup:db     # Creates QE collections, key vault, indexes; run once per cluster
+npm run setup:seed   # Inserts synthetic BIAN-compliant demo data (idempotent)
 ```
 
 > ⚠️ **Note:** `setup:db` requires a live Atlas cluster with QE-compatible tier (M10+) and valid KMS credentials.
@@ -214,19 +214,21 @@ Before merging or releasing, confirm:
 
 | Command | Description |
 |---|---|
-| `npm run install:all` | Install root + frontend + backend dependencies |
+| `npm run setup` | Install root + frontend + backend dependencies |
 | `npm run dev` | Start frontend and backend concurrently (hot reload) |
 | `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
 | `npm run dev:backend` | Start only the Fastify API (:3001) |
 | `npm run build` | Build frontend and backend for production |
-| `npm run setup:db` | Create QE collections, key vault, indexes |
-| `npm run seed` | Insert synthetic demo data (idempotent) |
-| `npm test` | Run unit + integration tests (Vitest) |
-| `npm run test:unit` | Unit tests only, no Atlas required |
-| `npm run test:integration` | Integration tests, requires `TEST_MONGODB_URI` |
+| `npm run setup:db` | Create QE collections, provision DEKs and indexes |
+| `npm run setup:seed` | Insert synthetic demo data (idempotent: safe to re-run) |
+| `npm run test` | Run unit + integration tests (Vitest) |
+| `npm run test:unit` | Unit tests only — no Atlas required |
+| `npm run test:integration` | Integration tests — requires `TEST_MONGODB_URI` |
 | `npm run test:e2e` | Playwright E2E tests |
-| `npm run test:e2e:ui` | Playwright interactive UI |
+| `npm run test:e2e:ui` | Playwright interactive UI mode |
+| `npm run test:e2e:debug` | Playwright debug mode |
 | `npm run test:watch` | Vitest watch mode |
+| `npm run type-check` | TypeScript type check (no emit) |
 
 ---
 
