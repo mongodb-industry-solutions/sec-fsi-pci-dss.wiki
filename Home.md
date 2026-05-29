@@ -33,11 +33,12 @@ This answers the most common FSI prospect question:
 
 | Document | Description |
 |---|---|
-| 📖 [Project Wiki](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki) | Installation guide, Q&A, and additional resources for non-engineering readers |
+| 📖 [Project Wiki](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki) | Installation guide, API reference, Q&A, and resources for non-engineering readers |
+| 🔌 [API Reference](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/API-Reference) | Complete REST API: all modules, endpoints, request/response shapes, PCI constraints |
 | 📋 [PRD](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/PRD.md) | What and why: audience, storyline, BIAN data model, QE design overview |
-| 🗺️ [Roadmap](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/roadmap.md) | FR and NFR per iteration (v1 / v2 / v3 / v4) with acceptance criteria and Definition of Done |
+| 🗺️ [Roadmap](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/roadmap.md) | FR and NFR per iteration (v1–v5) with acceptance criteria and Definition of Done |
 | 🛠️ [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) | BIAN TypeScript interfaces, QE `encryptedFieldsMaps`, API contracts, index strategy |
-| 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions, implementation phases, risks, alternatives, ADRs |
+| 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions (BIAN module map §3.8), implementation phases P1–P26, ADRs |
 | 🗂️ [Architecture Overview](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/architecture) | Data model, PII fields, encryption design, collection relationships, and role model |
 | ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
 | 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
@@ -78,21 +79,34 @@ This answers the most common FSI prospect question:
 
 To begin the process of testing, installation, and execution, please follow the instructions in [the installation guide](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/installation).
 
+Once running, verify the stack:
+
+```bash
+# Health check (no auth required)
+curl http://localhost:3001/api/v1/system/health
+
+# Swagger UI
+open http://localhost:3001/doc
+```
+
 ---
 
 ## 🗄️ Data Architecture
 
 The data model follows **BIAN Service Domain** naming conventions across 7 collections:
 
-| Collection | BIAN Service Domain | QE Protection |
-|---|---|---|
-| `partyAuthentication` | Party Authentication (SD-16) | equality: user email |
-| `cardTransaction` | Card Transaction (SD-254) | equality: account reference; card token is plaintext (not CHD) |
-| `cardTransactionSensitive` | Card Transaction: Sensitive | none: gateway payload, processor metadata |
-| `customerAgreement` | Customer Agreement (SD-53) | equality: email, phone, account reference |
-| `customerAgreementSensitive` | Customer Agreement: Sensitive | none: address, government ID, risk notes |
-| `paymentCard` | Payment Card (SD-88) | none: expiry date; card token is plaintext (not CHD) |
-| `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | plaintext: operational metadata only |
+| Collection | BIAN Service Domain | QE Protection | Module |
+|---|---|---|---|
+| `partyAuthentication` | Party Authentication (SD-16) | equality: user email | `identity` |
+| `cardTransaction` | Card Transaction (SD-254) | equality: account reference; card token is plaintext (not CHD) | `transactions` |
+| `cardTransactionSensitive` | Card Transaction: Sensitive | none: gateway payload, processor metadata | `transactions` |
+| `customerAgreement` | Customer Agreement (SD-53) | equality: email, phone, account reference | `customer` |
+| `customerAgreementSensitive` | Customer Agreement: Sensitive | none: address, government ID, risk notes | `customer` |
+| `paymentCard` | Payment Card (SD-88) | none: expiry date; card token is plaintext (not CHD) | `customer` |
+| `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | plaintext: operational metadata only | `fraud` |
+| `merchantAgreement` *(v5)* | Merchant Relations (SD-89) | none: API key hash | `gateway` |
+| `paymentOrder` *(v5)* | Payment Order (SD-64) | plaintext + TTL index | `gateway` |
+| `tokenVault` *(v5)* | Card Etoken (SD-57) | none: network token | `gateway` |
 
 > Full schema definitions, field-level QE modes, index strategy, and collection relationships are in [docs/technical-spec.md](docs/technical-spec.md).
 
@@ -144,6 +158,7 @@ sec-fsi-pci-dss/
 | 🔵 **v2** | Investigation & Control | RBAC, escalation workflow, audit trail, KMS key rotation |
 | 🟠 **v3** | Agentic | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
 | 🟣 **v4** | Advanced Capabilities | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
+| 🔴 **v5** | Payment Gateway + Modular Architecture | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
 
 See [docs/roadmap.md](docs/roadmap.md) for the complete FR, NFR, and acceptance criteria per iteration.
 
