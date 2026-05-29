@@ -35,18 +35,23 @@ Open `.env` and set at minimum:
 
 ### 🔑 Local KMS (no AWS required)
 
+Use the built-in generator — it produces the correct 96-byte key in a single command:
+
 ```bash
-# Generate LOCAL_MASTER_KEY_BASE64 (paste into .env)
-node -e "require('crypto').randomBytes(96).toString('base64') |> console.log"
-# or
-node -e "console.log(require('crypto').randomBytes(96).toString('base64'))"
+npm run setup:key
 ```
 
-Set in `.env`:
+The command prints the exact line ready to paste into your `.env`:
+
+```
+LOCAL_MASTER_KEY_BASE64=YKwocS2+PYvY...  ← copy this line
+```
+
+Then set:
 
 ```bash
 KMS_PROVIDER=local
-LOCAL_MASTER_KEY_BASE64=<your-generated-key>
+LOCAL_MASTER_KEY_BASE64=<paste the generated value>
 ```
 
 ---
@@ -215,12 +220,13 @@ Before merging or releasing, confirm:
 | Command | Description |
 |---|---|
 | `npm run setup` | Install root + frontend + backend dependencies |
+| `npm run setup:key` | **Generate a 96-byte `LOCAL_MASTER_KEY_BASE64`** for offline/local KMS |
+| `npm run setup:db` | Create QE collections, provision DEKs and indexes |
+| `npm run setup:seed` | Insert synthetic demo data (idempotent: safe to re-run) |
 | `npm run dev` | Start frontend and backend concurrently (hot reload) |
 | `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
 | `npm run dev:backend` | Start only the Fastify API (:3001) |
 | `npm run build` | Build frontend and backend for production |
-| `npm run setup:db` | Create QE collections, provision DEKs and indexes |
-| `npm run setup:seed` | Insert synthetic demo data (idempotent: safe to re-run) |
 | `npm run test` | Run unit + integration tests (Vitest) |
 | `npm run test:unit` | Unit tests only — no Atlas required |
 | `npm run test:integration` | Integration tests — requires `TEST_MONGODB_URI` |
