@@ -106,10 +106,11 @@ A customer's authorisation to charge a card for future payments is a behavioral 
 | `cardTransactionSensitive` | Card Transaction: Sensitive | Raw gateway payload and processor metadata | Yes |
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases with embedded transaction snapshot | No (operational data only) |
 | `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | Append-only audit trail events per case (separated from case document) | No |
+| `customerCreditRating` | Customer Credit Rating (SD-60) | HRPC risk classification flags per customer account reference | No (compliance metadata, no PII or CHD) |
 
 The `*Sensitive` collections enforce a hard access boundary: the Level 1 Analyst role never receives a DEK (Data Encryption Key) that can decrypt sensitive collections. Access requires Level 2 escalation.
 
-> **MongoDB schema patterns applied:** All collections include a `schemaVersion` field (Schema Versioning Pattern) to enable zero-downtime migrations across v1–v4. `fraudDiagnosisCaseEvents` separates the audit trail from the case document (Unbounded Array anti-pattern fix). `fraudDiagnosisCase` embeds a `transactionSnapshot` (Extended Reference Pattern) for single-query fraud investigation display.
+> **MongoDB schema patterns applied:** All collections include a `schemaVersion` field (Schema Versioning Pattern) to enable zero-downtime migrations across v1–v4. `fraudDiagnosisCaseEvents` separates the audit trail from the case document (Unbounded Array anti-pattern fix). `fraudDiagnosisCase` embeds a `transactionSnapshot` (Extended Reference Pattern) for single-query fraud investigation display. `customerCreditRating` is a static lookup collection seeded once and queried read-only at investigation time (Lookup Table Pattern).
 
 ---
 
@@ -302,6 +303,43 @@ Append-only audit events for each fraud case. Separated from `fraudDiagnosisCase
 
 ---
 
+### customerCreditRating
+
+**BIAN origin:** Customer Credit Rating (SD-60)
+
+Customer Credit Rating manages the creditworthiness and compliance risk classification state for a customer. In this demo it is used to store High-Risk Person and Counterparty (HRPC) classification flags, which indicate whether a customer account requires enhanced scrutiny under fraud, AML, KYC, sanctions, or EDD policies.
+
+**Why this collection is needed:** HRPC flags are a structured risk indicator used during L1 triage and L2 investigation. Storing them in a dedicated collection keeps risk classification data separate from operational PII, supports lookup by `customerAgreementReference`, and makes the data visible in Atlas Data Explorer without exposing sensitive customer records.
+
+**No QE:** The collection contains no PII, no CHD, and no sensitive authentication data. Classification labels, category codes, and source references are compliance metadata only.
+
+> **Relationship to HRPC framework:** The HRPC (High-Risk Person and Counterparty) framework defines nine risk categories: PEP (Politically Exposed Person), SIP (Special Interest Person), HNWI (High Net Worth Individual), UBO (Ultimate Beneficial Owner), terrorism-linked, high-risk jurisdiction, sanctioned, prior fraud history, and suspicious transaction patterns. Each record in `customerCreditRating` maps one customer account to one or more of these categories. See `tmp/wiki/HRPC.md` for the full framework definition.
+
+| Field | Classification | Mode | Notes |
+|---|---|---|---|
+| `customerCreditRatingInstanceReference` | PK | Plaintext | UUID, primary key |
+| `customerAgreementReference` | FK | Plaintext | Links to `customerAgreement.customerAgreementReference` (QE:equality field in parent collection) |
+| `customerCreditRatingClassificationFlags` | Compliance | Plaintext | Array of HRPC flag objects (see sub-fields below) |
+| `bianServiceDomain` | Operational | Plaintext | Always `CustomerCreditRating` |
+| `bianControlRecordType` | Operational | Plaintext | Always `CustomerCreditRatingState` |
+| `recordCreatedDateTime` | Operational | Plaintext | ISO 8601 timestamp |
+| `recordUpdatedDateTime` | Operational | Plaintext | ISO 8601 timestamp |
+| `schemaVersion` | Operational | Plaintext | Schema Versioning Pattern |
+
+**Flag sub-fields** (`customerCreditRatingClassificationFlags[]`):
+
+| Sub-field | Description |
+|---|---|
+| `customerCreditRatingClassificationCategory` | HRPC category code: `pep`, `sip`, `hnwi`, `ubo`, `terrorism_linked`, `high_risk_jurisdiction`, `sanctioned`, `financial_fraud_history`, `suspicious_transaction_patterns` |
+| `customerCreditRatingClassificationLevel` | Risk level: `low`, `medium`, `high` |
+| `customerCreditRatingClassificationLabel` | Human-readable label for UI display |
+| `customerCreditRatingClassificationDescription` | Narrative explanation of why the flag was raised |
+| `customerCreditRatingClassificationDetectedDateTime` | Date when the flag was first detected |
+| `customerCreditRatingClassificationSource` | Detection source: `kyc_periodic_review`, `transaction_monitoring`, `correspondent_screening`, `aml_due_diligence`, `internal_case_history` |
+| `customerCreditRatingReviewRequiredIndicator` | Boolean: whether active EDD or review is pending |
+
+---
+
 ## 4. Collection Relationships 🔗
 
 ```mermaid
@@ -359,6 +397,13 @@ erDiagram
         string actionType
         string performedByInstanceReference
     }
+    customerCreditRating {
+        string customerCreditRatingInstanceReference PK
+        string customerAgreementReference FK
+        array customerCreditRatingClassificationFlags
+        string bianServiceDomain
+        string bianControlRecordType
+    }
 
     customerAgreement ||--|| customerAgreementSensitive : "sensitive extension"
     customerAgreement ||--o{ paymentCard : "owns"
@@ -368,12 +413,15 @@ erDiagram
     customerAgreement ||--o{ fraudDiagnosisCase : "subject of"
     partyAuthentication ||--o{ fraudDiagnosisCase : "handles"
     fraudDiagnosisCase ||--o{ fraudDiagnosisCaseEvents : "audit trail"
+    customerAgreement ||--o| customerCreditRating : "HRPC risk profile"
 ```
 
 **Reading the diagram:**
 - `||--||`: one-to-one relationship
 - `||--o{`: one-to-many relationship
+- `||--o|`: one-to-zero-or-one relationship (not every customer has HRPC flags)
 - `*Sensitive` collections are extensions identified by the same primary key (PK) as their parent.
+- `customerCreditRating` links via `customerAgreementReference` (the QE:equality field), not the UUID, because HRPC lookups happen by account reference during investigation search.
 
 ---
 
@@ -421,13 +469,20 @@ Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected f
 
 ## 6. Role-Based Access Model 👤
 
-| Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view audit log |
-|---|---|---|---|---|---|
-| `customer` | Own records only | No | No | No | No |
-| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Current case only |
-| `level2_investigator` | Yes | Yes | Yes | N/A | Full |
-| `security_auditor` | Read-only | Read-only | No | No | Full, all cases |
+| Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view HRPC profile | Can view audit log |
+|---|---|---|---|---|---|---|
+| `customer` | Own records only | No | No | No | No | No |
+| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Summary flags only | Current case only |
+| `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full |
+| `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases |
 
 The role is encoded in the JWT (JSON Web Token) issued at login. The API middleware enforces it server-side. The frontend cannot grant itself a higher role.
 
-In v2 this model is extended with escalation workflow: a Level 1 Analyst explicitly requests escalation, which triggers a Level 2 Investigator assignment and logs the event in the case audit trail.
+**v2 escalation workflow:**
+
+1. L1 Analyst calls `POST /fraud/:id/escalate` with an escalation reason. Case status changes to `escalated`. An `escalated` event is written to `fraudDiagnosisCaseEvents`.
+2. L2 Investigator calls `POST /fraud/:id/escalate/approve`. The backend calls `generateToken(caseId, 'level2_investigator')` and returns a short-lived UUID token (4-hour TTL). A `field_accessed` event is written to the audit trail.
+3. L2 Investigator includes the token in `X-Escalation-Token` header on subsequent requests. The RBAC middleware validates the token before allowing access to QE:none fields in `customerAgreementSensitive` and `cardTransactionSensitive`.
+4. Every sensitive field access writes an additional `field_accessed` event, satisfying PCI DSS Req 10.
+
+**HRPC check:** Available to L1 and L2 via `GET /fraud/hrpc/check?accountRef=<ref>`. Queries `customerCreditRating` collection. L1 sees flag summary; L2 sees full flag detail including source and review status.
