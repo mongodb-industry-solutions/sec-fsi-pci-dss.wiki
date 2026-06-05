@@ -334,7 +334,121 @@ Network tokens issued by Visa Token Service or Mastercard MDES can auto-update w
 
 ---
 
-#### **22. How does the save card / recurring payment feature align with BIAN Service Domains?**
+#### **22. Why can't a Level 2 Investigator see sensitive customer data just by having the Level 2 role? What is the escalation token and why is it required?**
+
+**Answer:**
+
+This is one of the most important design decisions in the v2 architecture. The short answer is: **a job title is not a justification**. PCI DSS Req 7.1 requires that access to cardholder data (and by extension, high-sensitivity PII) must be granted on a **need-to-know** basis. A Level 2 Investigator has the *capability* to see sensitive data, but that capability must only be exercised when there is an active, documented reason - a specific case that has been flagged as requiring deeper investigation.
+
+**The complete escalation flow:**
+
+```
+ L1 Analyst                L2 Investigator               System
+     |                           |                           |
+     |  Reviews case, suspects   |                           |
+     |  fraud, needs L2 review   |                           |
+     |                           |                           |
+     |── POST /fraud/:id/escalate ──────────────────────────►|
+     |   Header: X-Demo-Role: level1_analyst                 |
+     |   JWT: Bearer <l1-token>                              |
+     |                           |   ┌───────────────────┐   |
+     |                           |   │ case.status       │   |
+     |                           |   │   = "escalated"   │   |
+     |                           |   └───────────────────┘   |
+     |◄── { caseStatus: "escalated" } ────────────────────── |
+     |                           |                           |
+     |                           |  [Case appears in L2      |
+     |                           |   escalation queue]       |
+     |                           |                           |
+     |                           |── POST /fraud/:id/ ──────►|
+     |                           |        escalate/approve   |
+     |                           |   Header: X-Demo-Role:    |
+     |                           |     level2_investigator   |
+     |                           |                           |
+     |                           |   ┌───────────────────────┴───────────────────┐
+     |                           |   │ escalationTokens.generateToken(           │
+     |                           |   │   caseId, 'level2_investigator', 4h TTL)  │
+     |                           |   └───────────────────────┬───────────────────┘
+     |                           |                           |
+     |                           |◄── { escalationToken: "<uuid>", expiresAt } ─ |
+     |                           |                           |                   |
+     |                           |── GET /customer-agreements ────────────────►  |
+     |                           |   ?email=<customer-email>                     |
+     |                           |   Header: X-Escalation-Token: <uuid>          |
+     |                           |                           |
+     |                           |   ┌───────────────────────┴───────────────────┐
+     |                           |   │ validateToken(<uuid>) → { caseId }        │
+     |                           |   │ query customerAgreement                   │
+     |                           |   │ query customerAgreementSensitive          │
+     |                           |   │ appendAuditEvent(caseId,                  │
+     |                           |   │   'field_accessed', 'level2_investigator' │
+     |                           |   │  { fields: [address, govId, riskNotes] }) │
+     |                           |   └───────────────────────┬───────────────────┘
+     |                           |                           |
+     |                           |◄── { ...baseRecord, sensitive: { ... } } ───  |
+```
+
+**Without the escalation token:**
+
+```
+     |                           |── GET /customer-agreements ────────────────►  |
+     |                           |   ?email=<customer-email>                     |
+     |                           |   Header: X-Demo-Role: level2_investigator    |
+     |                           |   (no X-Escalation-Token)                     |
+     |                           |                           |
+     |                           |   ┌───────────────────────┴───────────────────┐
+     |                           |   │ validateToken(undefined) → { valid: false}│
+     |                           |   │ canReadSensitive('level2_investigator',   │
+     |                           |   │   false) → false                          │
+     |                           |   │ throw { statusCode: 403 }                 │
+     |                           |   └───────────────────────┬───────────────────┘
+     |                           |                           |
+     |                           |◄── 403 Forbidden ───────────────────────────  |
+     |                           |   "Escalation token required for              |
+     |                           |    Level 2 sensitive access"                  |
+```
+
+**Why this design matters for PCI DSS:**
+
+| Requirement | How the escalation token satisfies it |
+|---|---|
+| **Req 7.1** — Restrict access to CHD to those with a business need | The token proves the business need: a specific case, at a specific time, reviewed and approved by the L2 investigator. Without the token, access is blocked regardless of role. |
+| **Req 7.2** — Access control system that restricts access based on need to know | The role alone (`level2_investigator`) does not grant access. Access requires role + token + case match. This is a two-factor access control on sensitive data. |
+| **Req 10.2** — Audit trail for access to CHD | Every sensitive field access writes a `field_accessed` audit event with: timestamp, role, caseId, and the exact field names accessed. The audit event is linked to the case that justified the access, not just to the user. |
+| **Req 10.3** — Protect audit logs from destruction | The audit events are written to the `fraudDiagnosisCaseEvents` collection, separate from the case document itself, with no delete API exposed. |
+| **NFR-v2-02** — Security test | A forged `X-Demo-Role: level2_investigator` header without a valid token still returns 403. Role claim alone cannot unlock sensitive data. |
+
+**Why the Security Auditor does NOT require a token:**
+
+The Security Auditor is an *oversight* role, not an *operational* role. Their purpose is to verify that the RBAC system works correctly, not to investigate a specific case. The auditor needs read access to all data (including sensitive fields) to perform compliance reviews - for example, verifying that L1 analysts never received residentialAddressFull, or confirming that audit events were written correctly for L2 accesses.
+
+Requiring the auditor to go through the escalation workflow would prevent them from doing their job: they cannot audit a system they cannot inspect. In PCI DSS terms, the auditor is analogous to the QSA (Qualified Security Assessor) - they have broad read access as a function of their oversight mandate.
+
+The auditor's access is still logged (a `field_accessed` audit event is written on every sensitive read) and their reads are still visible in the audit trail. The difference is they do not need a case-specific justification.
+
+```
+Role decision matrix:
+┌──────────────────────────┬────────────────────────┬─────────────────────────────────┐
+│ Role                     │ Sensitive field access │ Requires escalation token?      │
+├──────────────────────────┼────────────────────────┼─────────────────────────────────┤
+│ customer                 │ Own record only, no    │ N/A (no sensitive access)       │
+│ level1_analyst           │ No                     │ N/A (access blocked entirely)   │
+│ level2_investigator      │ Yes (with token)       │ YES — per-case, 4h TTL          │
+│ security_auditor         │ Yes (direct)           │ No — oversight mandate          │
+└──────────────────────────┴────────────────────────┴─────────────────────────────────┘
+```
+
+**Implementation location in this demo:**
+
+- Token store: `backend/src/vendors/security/escalationTokens.ts`
+- Role extraction: `backend/src/vendors/middleware/rbac.ts` → `extractDemoRole()`
+- Access gate: `backend/src/modules/customer/services/customerAgreement.service.ts` → `buildResponse()`
+- Audit event: `backend/src/modules/fraud/services/fraudDiagnosis.service.ts` → `appendAuditEvent()`
+- Token generation (FR-v2-11, next sprint): `POST /api/v1/fraud/:id/escalate/approve`
+
+---
+
+#### **23. How does the save card / recurring payment feature align with BIAN Service Domains?**
 
 **Answer:**
 The save card feature does not require a new BIAN Service Domain. In the BIAN model, a customer's authorization to charge a card for future payments is a behavioral capability of the Customer Agreement (SD-53), not a standalone entity. The Customer Agreement already represents the product contract between the bank and the customer; the recurring payment mandate is a feature of that contract, not a separate agreement.
