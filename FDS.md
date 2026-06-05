@@ -413,21 +413,289 @@ Best practice is to combine:
 
 ## 9. Investigation workflow
 
-A mature FDS investigation process normally follows this sequence:
+A mature FDS investigation process should be described not only as a linear sequence, but also as a set of operational processes and subprocesses with clearly assigned roles.
+
+At a high level, the workflow normally follows this sequence:
 
 1. event or alert creation
-2. enrichment with customer, device, and transaction context
-3. risk scoring and prioritization
-4. L1 triage
-5. L2 investigation for suspicious or high-value cases
-6. action decision such as monitor, challenge, block, hold, recover, or confirm fraud
-7. customer treatment and communication
-8. financial impact handling
-9. evidence preservation
-10. feedback loop into rules, models, and typologies
-11. audit review and control assurance
+2. intake and case creation
+3. enrichment with customer, device, and transaction context
+4. risk scoring and prioritization
+5. Level 1 (L1) triage
+6. Level 2 (L2) investigation for suspicious or high-value cases
+7. decision and actioning such as monitor, challenge, block, hold, recover, or confirm fraud
+8. customer treatment and communication
+9. financial impact handling
+10. evidence preservation
+11. feedback loop into rules, models, and typologies
+12. audit review and control assurance
 
-## 10. Key decision elements during case evaluation
+## 10. Investigation flow by process, subprocess, and role
+
+The investigation model should be implemented as a controlled operating sequence. Each process and subprocess should define purpose, decision points, minimum evidence requirements, and responsible roles.
+
+### 10.1 Process 1. Detection and intake
+
+This process starts when suspicious activity, a control trigger, or external intelligence creates a fraud-relevant signal.
+
+#### Subprocess 1.1 Event or alert generation
+
+Typical triggers may include:
+
+* rules-based fraud alerts
+* machine learning risk score thresholds
+* account takeover indicators
+* device or channel anomalies
+* customer complaints or disputes
+* external intelligence or watchlist hits
+* linked-entity or graph-based risk indicators
+
+Primary roles involved:
+
+* Fraud Strategy Analyst, who defines scenarios, thresholds, and prioritization logic
+* Platform Engineer or Administrator, who ensures the alerting pipeline and integrations work correctly
+* Data Scientist or Machine Learning Engineer, where model-based triggers are involved
+
+#### Subprocess 1.2 Intake and case creation
+
+At intake, the system should create or enrich a case with the minimum operational context needed for review.
+
+Typical case attributes include:
+
+* alert source
+* customer or account identifier
+* transaction reference
+* time of event
+* risk indicators
+* initial score or severity
+* linked accounts, devices, or counterparties
+
+Primary roles involved:
+
+* Level 1 (L1) Fraud Analyst
+* Platform Engineer or Administrator, for system integrity support
+
+### 10.2 Process 2. Triage and prioritization
+
+This process determines whether the alert is valid, material, and ready for deeper investigation.
+
+#### Subprocess 2.1 Initial alert review
+
+The case is reviewed for obvious false positives, duplicate alerts, missing data, and basic plausibility.
+
+Primary roles involved:
+
+* Level 1 (L1) Fraud Analyst
+
+#### Subprocess 2.2 Severity and queue prioritization
+
+The case is prioritized based on exposure, confidence, customer impact, timing, and control urgency.
+
+Primary roles involved:
+
+* Level 1 (L1) Fraud Analyst
+* Fraud Operations Manager, where workload balancing or SLA prioritization is required
+
+#### Subprocess 2.3 Escalation to deep investigation
+
+Cases that are complex, high-risk, high-value, or ambiguous should move to deeper investigation.
+
+Primary roles involved:
+
+* Level 1 (L1) Fraud Analyst
+* Level 2 (L2) Fraud Investigator
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead, for exceptions or complex patterns
+
+### 10.3 Process 3. Enrichment and evidence gathering
+
+This process collects the information needed to assess the case in context.
+
+#### Subprocess 3.1 Internal data enrichment
+
+Relevant enrichment may include:
+
+* customer profile and account status
+* transaction history and behavioral baseline
+* device fingerprint and session data
+* authentication events
+* payee or beneficiary changes
+* linked accounts and prior case history
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Level 1 (L1) Fraud Analyst, for limited supporting review
+
+#### Subprocess 3.2 External enrichment and intelligence validation
+
+Where applicable, the case should be enriched with approved external or regulated sources.
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* AML or Financial Crime Investigator, where Anti-Money Laundering (AML), sanctions, or Enhanced Due Diligence (EDD) relevance exists
+* Compliance Officer, where legal or regulatory interpretation is required
+
+#### Subprocess 3.3 Relationship and network analysis
+
+The case should assess linked entities, shared devices, counterparties, mule indicators, and organized fraud patterns.
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead
+* Fraud Strategy Analyst, where findings should influence rules or typologies
+
+### 10.4 Process 4. Investigative assessment
+
+This process determines the significance of the evidence and the likelihood of fraud.
+
+#### Subprocess 4.1 Corroboration of indicators
+
+Investigators should test signals against behavioral evidence, identity confidence, transaction legitimacy, and control events.
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead
+
+#### Subprocess 4.2 Regulatory and control significance review
+
+The case should be checked for overlap with AML, sanctions, terrorism financing concerns, or policy-driven escalation thresholds.
+
+Primary roles involved:
+
+* AML or Financial Crime Investigator
+* Compliance Officer
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead
+
+#### Subprocess 4.3 Materiality and urgency assessment
+
+The case should determine financial exposure, customer harm, reputational impact, operational urgency, and containment priority.
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Operations Manager or Fraud Operations Lead
+
+### 10.5 Process 5. Decision and actioning
+
+This process converts the investigative conclusion into operational action.
+
+#### Subprocess 5.1 Decision recommendation
+
+A decision recommendation should state whether the case is:
+
+* false positive
+* suspicious but not confirmed
+* confirmed fraud
+* confirmed abuse or policy violation
+* subject to financial crime escalation
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead
+* AML or Financial Crime Investigator, where required
+
+#### Subprocess 5.2 Control actions
+
+Potential actions may include:
+
+* enhanced monitoring
+* step-up authentication
+* temporary hold or restriction
+* payment rejection or reversal
+* customer contact or verification
+* account block or session termination
+* escalation to compliance, sanctions, or security teams
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Operations Lead or Manager
+* Customer Service or Branch Support, where customer interaction is required
+* Platform Engineer or Administrator, where technical enforcement is needed
+
+### 10.6 Process 6. Escalation and cross-functional handling
+
+This process applies where the case moves beyond routine fraud operations.
+
+#### Subprocess 6.1 Escalation to AML, sanctions, or compliance
+
+Escalation is appropriate where the case includes regulatory exposure, sanctions relevance, suspicious ownership structures, or broader financial crime concerns.
+
+Primary roles involved:
+
+* AML or Financial Crime Investigator
+* Compliance Officer
+* Level 2 (L2) Fraud Investigator
+
+#### Subprocess 6.2 Escalation to cyber or security functions
+
+Escalation is appropriate where the case suggests account takeover, bot activity, coordinated abuse, insider threat, or broader cyber-fraud overlap.
+
+Primary roles involved:
+
+* Security Operations Center (SOC) or Cyber Fraud Analyst
+* Level 2 (L2) Fraud Investigator
+* Fraud Subject Matter Expert (SME) or Fraud Operations Lead
+
+### 10.7 Process 7. Closure, documentation, and feedback
+
+This process ensures the outcome is documented, auditable, and reusable for control improvement.
+
+#### Subprocess 7.1 Case closure and rationale
+
+The record should state:
+
+* evidence reviewed
+* roles involved
+* rationale for the decision
+* action taken
+* customer impact
+* escalation path, if any
+
+Primary roles involved:
+
+* Level 2 (L2) Fraud Investigator
+* Fraud Operations Lead or Manager
+* Level 1 (L1) Fraud Analyst, only for lower-complexity closures within delegated authority
+
+#### Subprocess 7.2 Feedback into detection logic and controls
+
+Material findings should feed back into rules, models, typologies, graph analytics, and workflow improvements.
+
+Primary roles involved:
+
+* Fraud Strategy Analyst
+* Data Scientist or Machine Learning Engineer
+* Fraud Operations Lead
+* Platform Engineer or Administrator, where system changes are required
+
+#### Subprocess 7.3 Audit and assurance review
+
+A subset of cases should be reviewed for process adherence, control effectiveness, access governance, and evidence quality.
+
+Primary roles involved:
+
+* Security Auditor
+* Compliance Officer
+* Fraud Operations Manager
+
+### 10.8 Summary matrix of processes and roles
+
+| Process | Main objective | Primary roles |
+| --- | --- | --- |
+| Detection and intake | Receive and structure the initial trigger | Fraud Strategy Analyst, Platform Engineer or Administrator, Level 1 (L1) Fraud Analyst |
+| Triage and prioritization | Determine whether the alert is valid and material | Level 1 (L1) Fraud Analyst, Level 2 (L2) Fraud Investigator, Fraud Operations Manager |
+| Enrichment and evidence gathering | Collect the context required for informed assessment | Level 2 (L2) Fraud Investigator, AML or Financial Crime Investigator, Fraud Subject Matter Expert (SME) or Fraud Operations Lead |
+| Investigative assessment | Assess the significance of the evidence | Level 2 (L2) Fraud Investigator, Fraud Subject Matter Expert (SME) or Fraud Operations Lead, Compliance Officer |
+| Decision and actioning | Decide and apply the proportionate response | Level 2 (L2) Fraud Investigator, Fraud Operations Lead or Manager, Customer Service or Branch Support |
+| Escalation and cross-functional handling | Route cases requiring non-standard handling | AML or Financial Crime Investigator, Compliance Officer, Security Operations Center (SOC) or Cyber Fraud Analyst |
+| Closure, documentation, and feedback | Record the outcome and improve controls | Level 2 (L2) Fraud Investigator, Fraud Strategy Analyst, Security Auditor |
+
+## 11. Key decision elements during case evaluation
 
 Investigators should consistently assess the following:
 
@@ -450,18 +718,18 @@ A simple mental model is:
 * Should action be immediate?
 * Is the evidence sufficient and auditable?
 
-## 11. Controls required for a secure FDS
+## 12. Controls required for a secure FDS
 
 From a security and FSI perspective, the following controls are foundational.
 
-## 11.1 Access and identity controls
+## 12.1 Access and identity controls
 * RBAC and, where needed, ABAC
 * MFA for all privileged users
 * PAM for administrators
 * periodic access recertification
 * emergency access with approval and logging
 
-## 11.2 Data protection controls
+## 12.2 Data protection controls
 * encryption in transit and at rest
 * tokenization or masking for sensitive identifiers
 * controlled exports
@@ -469,7 +737,7 @@ From a security and FSI perspective, the following controls are foundational.
 * data minimization
 * segregated environments
 
-## 11.3 Integrity and audit controls
+## 12.3 Integrity and audit controls
 * immutable audit logs where feasible
 * evidence chain of custody
 * tamper detection
@@ -477,14 +745,14 @@ From a security and FSI perspective, the following controls are foundational.
 * version control for detection logic
 * reproducibility of decisions
 
-## 11.4 Operational resilience controls
+## 12.4 Operational resilience controls
 * monitoring and alerting on platform failures
 * queue health management
 * fallback decisioning procedures
 * tested disaster recovery
 * capacity planning during attack spikes
 
-## 11.5 Model governance controls
+## 12.5 Model governance controls
 * documented training data provenance
 * performance thresholds
 * drift monitoring
@@ -492,7 +760,7 @@ From a security and FSI perspective, the following controls are foundational.
 * periodic recalibration
 * human oversight for material decisions
 
-## 12. Segregation of duties
+## 13. Segregation of duties
 
 An FDS should explicitly separate these responsibilities:
 
@@ -505,7 +773,7 @@ An FDS should explicitly separate these responsibilities:
 
 This is especially important in regulated financial environments because the same person should not be able to detect, decide, change logic, and erase evidence.
 
-## 13. Suggested target-state role matrix
+## 14. Suggested target-state role matrix
 
 | Role | Alert review | Full case review | PII view | Detection logic view | Change rules or models | Audit logs | Customer contact data |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -518,7 +786,7 @@ This is especially important in regulated financial environments because the sam
 | Compliance | selective | selective | controlled | governance only | no | yes | limited |
 | Platform Admin | no | no | no except exception handling | technical only | technical deployment only | technical logs | no |
 
-## 14. Practical recommendations
+## 15. Practical recommendations
 
 For a bank or FSI-grade FDS, I would recommend the following design choices:
 
@@ -533,7 +801,7 @@ For a bank or FSI-grade FDS, I would recommend the following design choices:
 * ensure the Security Auditor has broad oversight visibility but no operational modification rights
 * monitor not only fraud risk, but also control failure risk
 
-## 15. Conclusion
+## 16. Conclusion
 
 In a mature Fraud Detection System, the critical design question is not only who detects fraud, but who can see what, who can decide what, and who can prove that the process was controlled.
 
