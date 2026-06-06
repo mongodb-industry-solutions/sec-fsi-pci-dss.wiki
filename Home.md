@@ -20,10 +20,13 @@ This answers the most common FSI prospect question:
 
 | Capability | What the Demo Shows |
 |---|---|
-| 🔐 **Queryable Encryption (equality)** | Search encrypted email, phone, and account reference (PII fields) |
-| 🔒 **Queryable Encryption (none mode)** | Protect address and government ID; reveal only under escalation (v2) |
-| 🔑 **AWS KMS integration** | Customer-controlled master key; MongoDB has zero access |
-| 👤 **RBAC** | Level 1 Analyst vs Level 2 Investigator field visibility (v2) |
+| 🔐 **Queryable Encryption (equality)** | Search encrypted email, phone, and account reference (PII fields) without server-side decryption |
+| 🔒 **Queryable Encryption (none mode)** | Protect address and government ID; revealed only after L2 escalation approval |
+ 🔑 **AWS KMS integration** | Customer-controlled master key (CMK); MongoDB has zero access |
+| 👤 **RBAC** | Four roles: Customer, L1 Analyst, L2 Investigator, Security Auditor with field-level enforcement |
+| 📢 **Escalation workflow (FR-v2-11)** | L1 escalates a case; L2 approves and receives a short-lived escalation token to reveal QE:none fields |
+| 🔍 **Audit trail (FR-v2-14)** | Append-only `fraudDiagnosisCaseEvents` collection; every field access is logged |
+| ⚠️ **HRPC risk check** | Lookup of High-Risk Person and Counterparty categories (PEP, SIP, HNWI, fraud history, etc.) against `customerCreditRating` (BIAN SD-60) |
 | 📋 **Atlas Audit Log** | Per-field access trail in the investigation workflow (v2) |
 | 🌐 **TLS 1.3** | All Atlas connections encrypted in transit by default |
 
@@ -105,22 +108,29 @@ open http://localhost:3001/doc
 
 ## 🗄️ Data Architecture
 
-The data model follows **BIAN Service Domain** naming conventions across 7 collections:
+The data model follows **BIAN Service Domain** naming conventions. Collections as of v2:
 
 | Collection | BIAN Service Domain | QE Protection | Module |
 |---|---|---|---|
 | `partyAuthentication` | Party Authentication (SD-16) | equality: user email | `identity` |
-| `cardTransaction` | Card Transaction (SD-254) | equality: account reference; card token is plaintext (not CHD) | `transactions` |
-| `cardTransactionSensitive` | Card Transaction: Sensitive | none: gateway payload, processor metadata | `transactions` |
+| `authenticationDomain` | Party Authentication (SD-16) | plaintext: provider config | `identity` |
 | `customerAgreement` | Customer Agreement (SD-53) | equality: email, phone, account reference | `customer` |
 | `customerAgreementSensitive` | Customer Agreement: Sensitive | none: address, government ID, risk notes | `customer` |
-| `paymentCard` | Payment Card (SD-88) | none: expiry date; card token is plaintext (not CHD) | `customer` |
+| `paymentCard` | Payment Card (SD-88) | none: expiry date; card token is plaintext | `customer` |
+| `cardTransaction` | Card Transaction (SD-254) | equality: account reference; card token is plaintext (not CHD) | `transactions` |
+| `cardTransactionSensitive` | Card Transaction: Sensitive | none: gateway payload, processor metadata | `transactions` |
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | plaintext: operational metadata only | `fraud` |
+| `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | plaintext: append-only audit log | `fraud` |
+| `customerCreditRating` | Customer Credit Rating (SD-60) | plaintext: HRPC risk classification flags | `fraud` |
 | `merchantAgreement` *(v5)* | Merchant Relations (SD-89) | none: API key hash | `gateway` |
 | `paymentOrder` *(v5)* | Payment Order (SD-64) | plaintext + TTL index | `gateway` |
 | `tokenVault` *(v5)* | Card Etoken (SD-57) | none: network token | `gateway` |
 
-> Full schema definitions, field-level QE modes, index strategy, and collection relationships are in [docs/technical-spec.md](docs/technical-spec.md).
+**Two DEKs (Data Encryption Keys):**
+- **DEK-lookup**: protects QE:equality fields (searchable encrypted PII) accessible to all authenticated analyst roles.
+- **DEK-sensitive**: protects QE:none fields (address, government ID, raw gateway payload) accessible only to L2 Investigator with a valid escalation token and Security Auditor.
+
+> Full schema definitions, field-level QE modes, index strategy, and collection relationships are in [docs/technical-spec.md](docs/technical-spec.md) and [architecture.md](architecture.md).
 
 ---
 
@@ -162,15 +172,27 @@ sec-fsi-pci-dss/
 
 ---
 
+## 🖥️ Application Modes
+
+The demo runs in two modes accessible from the home screen:
+
+**Application Mode** (requires login): Role-based UX with JWT authentication.
+- **Customer**: Makes payments, views transaction history and status, manages profile (edit with QE:equality re-encryption)
+- **L1 Analyst (Sarah Chen)**: Dashboard of investigation cases, search customers via QE, manage transactions, HRPC risk check, escalate cases, add notes
+- **L2 Investigator (Michael Obi)**: Sees escalated cases first; approves escalations (issues DEK-sensitive token); reveals QE:none fields (address, government ID)
+- **Security Auditor (Diego Sans)**: Read-only view of all cases, transactions, users, and the global audit log
+
+**Simulator Mode**: Story-driven walkthrough (no login required). Shows all perspectives in one session.
+
 ## 🗺️ Roadmap
 
-| Version | Theme | Key Features |
-|---|---|---|
-| 🟢 **v1** | Security Foundation | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
-| 🔵 **v2** | Investigation & Control | RBAC, escalation workflow, audit trail, KMS key rotation |
-| 🟠 **v3** | Agentic | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
-| 🟣 **v4** | Advanced Capabilities | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
-| 🔴 **v5** | Payment Gateway + Modular Architecture | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
+| Version | Theme | Status | Key Features |
+|---|---|---|---|
+| 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
+| 🔵 **v2** | Investigation & Control | Complete (current) | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
+| 🟠 **v3** | Agentic | Planned | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
+| 🟣 **v4** | Advanced Capabilities | Planned | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
+| 🔴 **v5** | Payment Gateway + Modular Architecture | Prototype | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
 
 See [docs/roadmap.md](docs/roadmap.md) for the complete FR, NFR, and acceptance criteria per iteration.
 

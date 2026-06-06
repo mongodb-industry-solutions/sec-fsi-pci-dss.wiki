@@ -20,33 +20,35 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ MODULE: identity — SD-16 Party Authentication                                          │
+│ MODULE: identity  -  SD-16 Party Authentication                                        │
 │ Routes: /api/v1/auth/*                                                                 │
-│ Collection: partyAuthentication   QE: equality on email                                │
+│ Collections: partyAuthentication (QE:equality on email)                                │
+│              authenticationDomain (plaintext - provider config: local/OIDC/SAML)       │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: customer — SD-53 Customer Agreement + SD-88 Payment Card                       │
+│ MODULE: customer  -  SD-53 Customer Agreement + SD-88 Payment Card                     │
 │ Routes: /api/v1/customer  ·  /api/v1/customer/:customerId/cards                        │
 │ Collections: customerAgreement (QE:equality on email/phone/accountRef)                 │
 │              customerAgreementSensitive (QE:none on address/govId)                     │
 │              paymentCard (QE:none on expiry date)                                      │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: transactions — SD-254 Card Transaction                                         │
+│ MODULE: transactions  -  SD-254 Card Transaction                                       │
 │ Routes: /api/v1/transactions                                                           │
 │ Collections: cardTransaction (QE:equality on accountRef)                               │
 │              cardTransactionSensitive (QE:none on gateway payload)                     │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: fraud — SD-83 Fraud Diagnosis                                                  │
+│ MODULE: fraud  -  SD-83 Fraud Diagnosis + SD-60 Customer Credit Rating (HRPC)          │
 │ Routes: /api/v1/fraud                                                                  │
-│ Collections: fraudDiagnosisCase (plaintext — no CHD)                                   │
-│              fraudDiagnosisCaseEvents (plaintext — audit log)                          │
+│ Collections: fraudDiagnosisCase (plaintext - no CHD)                                   │
+│              fraudDiagnosisCaseEvents (plaintext - append-only audit log)              │
+│              customerCreditRating (plaintext - HRPC risk classification, SD-60)        │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: gateway — SD-89+SD-64+SD-65+SD-57  Prototype (v5 roadmap)                      │
+│ MODULE: gateway  -  SD-89+SD-64+SD-65+SD-57  Prototype (v5 roadmap)                    │
 │ Routes: /api/v1/merchants  ·  /api/v1/gateway/payments  ·  /api/v1/gateway/tokens      │
 │ Collections: merchantAgreement (QE:none on apiKeyHash)                                 │
 │              paymentOrder (plaintext + TTL index)                                      │
 │              tokenVault (QE:none on networkToken)                                      │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: system — Infrastructure                                                        │
+│ MODULE: system  -  Infrastructure                                                      │
 │ Routes: /api/v1/system/health  ·  /api/v1/system/raw/:collection/:id                   │
 │ No collections. Health: always available. Raw: non-production only.                    │
 └────────────────────────────────────────────────────────────────────────────────────────┘
@@ -73,40 +75,46 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 |---|---|---|---|
 | `GET` | `/` | None | Redirect to `/doc` (Swagger UI) |
 | `GET` | `/api/v1/system/health` | **None** | API + Atlas health status |
-| `GET` | `/api/v1/system/raw/:collection/:id` | JWT | Raw ciphertext view — non-production only (403 in prod) |
+| `GET` | `/api/v1/system/raw/:collection/:id` | JWT | Raw ciphertext view  -  non-production only (403 in prod) |
 
 ---
 
-### `auth` tag — `identity` module (SD-16)
+### `auth` tag  -  `identity` module (SD-16)
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
 | `POST` | `/api/v1/auth/login` | **None** | Authenticate and obtain JWT. QE:equality search on email. |
 | `GET` | `/api/v1/auth/users` | **None** | List pre-seeded demo users (no passwords). |
+| `GET` | `/api/v1/auth/domains` | **None** | List enabled authentication domains (local, OIDC, SAML). |
+| `GET` | `/api/v1/auth/me` | JWT | Full profile of the authenticated user. For `customer` role: includes `customerAgreement` data with QE:equality fields returned in plaintext. For analyst/auditor roles: returns JWT claims only. |
+| `PATCH` | `/api/v1/auth/me` | JWT | Update own profile. Editable fields: `customerName`, `customerMobilePhoneNumber` (QE:equality, re-encrypted automatically), `customerAgreementPreferredLanguage`. |
 
-**Demo users:**
+**Demo users (all passwords: `demo-password`):**
 
-| Email | Role |
-|---|---|
-| `luis.fernandez@leafybank.demo` | `customer` |
-| `julia.santos@leafybank.demo` | `customer` |
-| `sarah.chen@leafybank.demo` | `level1_analyst` |
-| `michael.obi@leafybank.demo` | `level2_investigator` |
-| `admin@leafybank.demo` | `security_auditor` |
-
-Password for all: `demo-password`
+| Email | Role | Customer Agreement |
+|---|---|---|
+| `luis.fernandez@leafybank.demo` | `customer` | ACC-LF-20240115 |
+| `julia.santos@leafybank.demo` | `customer` | ACC-JS-20231201 |
+| `sarah.chen@leafybank.demo` | `level1_analyst` | n/a |
+| `michael.obi@leafybank.demo` | `level2_investigator` | n/a |
+| `admin@leafybank.demo` | `security_auditor` | n/a |
 
 ---
 
-### `customer` tag — `customer` module (SD-53)
+### `customer` tag  -  `customer` module (SD-53)
+
+**RBAC note:** The `customer` role is blocked from all `/api/v1/customer` endpoints. Customers access their own profile via `GET /api/v1/auth/me`.
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
-| `GET` | `/api/v1/customer?email=<v>` | JWT | QE:equality search on `customerEmailAddress` |
-| `GET` | `/api/v1/customer?phone=<v>` | JWT | QE:equality search on `customerMobilePhoneNumber` |
-| `GET` | `/api/v1/customer?accountRef=<v>` | JWT | QE:equality search on `customerAgreementReference` |
+| `GET` | `/api/v1/customer?email=<v>` | JWT (analyst+) | QE:equality search on `customerEmailAddress` |
+| `GET` | `/api/v1/customer?phone=<v>` | JWT (analyst+) | QE:equality search on `customerMobilePhoneNumber` |
+| `GET` | `/api/v1/customer?accountRef=<v>` | JWT (analyst+) | QE:equality search on `customerAgreementReference` |
+| `GET` | `/api/v1/customer/by-id/:id` | JWT (analyst+) | Lookup by `customerAgreementInstanceReference` UUID (plaintext lookup, no QE needed). Used by fraud case detail to auto-load the linked customer profile. |
 
-> Encrypted fields (`customerEmailAddress`, `customerMobilePhoneNumber`, `customerAgreementReference`) are **never echoed** in the response — only used as predicates.
+**L2 escalation token:** Pass `X-Escalation-Token: <token>` to receive sensitive fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`) from `customerAgreementSensitive`. Without the token, L2 receives basic data same as L1.
+
+> Encrypted QE:equality fields (`customerEmailAddress`, `customerMobilePhoneNumber`, `customerAgreementReference`) are **never echoed** in search responses  -  only used as predicates. They ARE returned by `GET /auth/me` (self-profile).
 
 **Response 200:**
 ```json
@@ -120,9 +128,9 @@ Password for all: `demo-password`
 
 ---
 
-### `cards` tag — `customer` module (SD-88)
+### `cards` tag  -  `customer` module (SD-88)
 
-Cards are a **sub-resource of Customer Agreement** — they belong to the customer, not to transactions.
+Cards are a **sub-resource of Customer Agreement**  -  they belong to the customer, not to transactions.
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
@@ -146,13 +154,18 @@ Cards are a **sub-resource of Customer Agreement** — they belong to the custom
 
 ---
 
-### `transactions` tag — `transactions` module (SD-254)
+### `transactions` tag  -  `transactions` module (SD-254)
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/transactions` | JWT | Create a card transaction. Auto-triggers fraud case if amount or MCC matches risk criteria. |
-| `GET` | `/api/v1/transactions/:id` | JWT | Get transaction by UUID. `cardTransactionAccountReference` decrypted in API memory. |
-| `GET` | `/api/v1/transactions?cardToken=<v>` | JWT | List transactions by card token (standard index — token is NOT CHD). |
+| `POST` | `/api/v1/transactions` | **None** (simulator) / JWT | Create a card transaction. Auto-triggers fraud case if amount or MCC matches risk criteria. |
+| `GET` | `/api/v1/transactions/:id` | JWT | Get transaction by UUID. Returns `cardTransactionAccountReference` (QE:equality, decrypted) and optionally sensitive fields for L2+ with escalation token. |
+| `GET` | `/api/v1/transactions?cardToken=<v>` | JWT | List transactions by card token or masked PAN. Auto-detects format (`tok_` prefix vs `****-` pattern). |
+| `GET` | `/api/v1/transactions/merchants` | **None** | Distinct merchant + MCC pairs for UI dropdown (Simulator mode). |
+| `GET` | `/api/v1/transactions/all` | JWT (analyst+) | Paginated list of all transactions. Filters: `status`, `merchant` (regex), `cardToken`, `email` (3-step: email -> customer UUID -> card tokens -> transactions). |
+| `GET` | `/api/v1/transactions/:id/notes` | JWT (all roles incl. customer) | Customer-safe endpoint: returns only `fraudDiagnosisCustomerSubjectNotes`, case status, severity, and resolution outcome for the fraud case linked to this transaction. Does NOT return internal analyst notes. |
+
+**Email search in `/transactions/all`:** Uses a 3-step plaintext path (email -> `customerAgreementInstanceReference` UUID via QE search -> `paymentCard.customerAgreementInstanceReference` FK -> `cardTransaction.paymentCardReference`) to avoid role-inconsistent QE:equality searches.
 
 **Auto fraud-case rule:** A `fraudDiagnosisCase` is opened when `amount > FRAUD_AMOUNT_THRESHOLD` (default 500) OR MCC is in the risk list (`5812`, `6011`, `7995`).
 
@@ -173,36 +186,46 @@ Cards are a **sub-resource of Customer Agreement** — they belong to the custom
 
 ---
 
-### `fraud` tag — `fraud` module (SD-83)
+### `fraud` tag  -  `fraud` module (SD-83)
+
+**RBAC note:** The `customer` role is blocked from all `/api/v1/fraud` endpoints. Use `GET /api/v1/transactions/:id/notes` for customer-visible case information.
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
-| `GET` | `/api/v1/fraud` | JWT | Paginated fraud case list. Filters: `status`, `severity`, `page`, `limit`. |
-| `GET` | `/api/v1/fraud/:id` | JWT | Full case detail with embedded `transactionSnapshot`. |
-| `PATCH` | `/api/v1/fraud/:id` | JWT | Update status, notes, or analyst assignment. |
-| `POST` | `/api/v1/fraud/:id/escalate` | JWT | Escalate to Level 2. *(v2: issues DEK-sensitive token)* |
-| `GET` | `/api/v1/fraud/:id/events` | JWT | Chronological audit event log from `fraudDiagnosisCaseEvents`. *(v2)* |
+| `GET` | `/api/v1/fraud` | JWT (analyst+) | Paginated case list. Filters: `status`, `severity`, `transactionId`, `customerId`, `page`, `limit`. L2 default: `status=escalated`. |
+| `POST` | `/api/v1/fraud` | JWT (analyst+) | Manually open an investigation case for a transaction that did not trigger automatic detection. Checks for duplicate (returns existing case if one exists). |
+| `GET` | `/api/v1/fraud/:id` | JWT (analyst+) | Full case detail with embedded `transactionSnapshot`, `fraudDiagnosisCaseNotes`, `fraudDiagnosisCustomerSubjectNotes`, and `fraudDiagnosisResolutionRecord`. |
+| `PATCH` | `/api/v1/fraud/:id` | JWT (analyst+) | Update case: `fraudDiagnosisCaseStatus`, `fraudDiagnosisCaseNotes` (internal), `fraudDiagnosisCustomerSubjectNotes` (visible to customer), `resolutionOutcome`, `resolutionNotes`. Writes `note_added` or `resolved` audit event automatically. |
+| `POST` | `/api/v1/fraud/:id/escalate` | JWT (L1) | Escalate to Level 2. Changes status to `escalated`. Writes `escalated` audit event. |
+| `POST` | `/api/v1/fraud/:id/escalate/approve` | JWT (L2) | **FR-v2-11.** Approves escalation. Calls `generateToken(caseId, 'level2_investigator')`. Returns short-lived escalation token (TTL 4h). Writes `field_accessed` audit event. |
+| `GET` | `/api/v1/fraud/:id/events` | JWT (analyst+) | Chronological audit event log from `fraudDiagnosisCaseEvents`. |
+| `GET` | `/api/v1/fraud/audit-events` | JWT (analyst+) | All events across all cases (Security Auditor dashboard). Filters: `page`, `limit`. Joins `fraudDiagnosisCaseReference` via aggregation. |
+| `GET` | `/api/v1/fraud/hrpc/check?accountRef=<v>` | JWT (analyst+) | HRPC risk check. Queries `customerCreditRating` (BIAN SD-60) by account reference. Returns HRPC flags, highest risk level, and review status. |
 
-**BIAN lifecycle:** `open` → `under_review` → `escalated` → `resolved_cleared` / `resolved_fraud` → `closed`
+**BIAN lifecycle:** `open` - `under_review` - `escalated` - `resolved_cleared` / `resolved_fraud` - `closed`
 
-**Event types:** `case_opened` · `assigned` · `note_added` · `field_accessed` · `escalated` · `ai_review` · `resolved` · `closed`
+**Event types:** `case_opened` - `assigned` - `note_added` - `field_accessed` - `escalated` - `ai_review` - `resolved` - `closed`
 
 **PATCH body:**
 ```json
 {
   "fraudDiagnosisCaseStatus": "under_review",
-  "fraudDiagnosisAnalystInstanceReference": "uuid-of-analyst",
-  "caseNotes": "Suspicious merchant. Verifying with customer."
+  "fraudDiagnosisCaseNotes": "Suspicious merchant. Verifying with customer.",
+  "fraudDiagnosisCustomerSubjectNotes": "Your transaction is under security review. No action needed.",
+  "resolutionOutcome": "confirmed_fraud",
+  "resolutionNotes": "Confirmed after L2 forensic review."
 }
 ```
 
+**HRPC categories in `customerCreditRating` (SD-60):** `pep`, `sip`, `hnwi`, `ubo`, `terrorism_linked`, `high_risk_jurisdiction`, `sanctioned`, `financial_fraud_history`, `suspicious_transaction_patterns`
+
 ---
 
-### `gateway` tag — `gateway` module (SD-89 · SD-64 · SD-65 · SD-57) ⚠️ v5 Prototype
+### `gateway` tag  -  `gateway` module (SD-89 · SD-64 · SD-65 · SD-57) ⚠️ v5 Prototype
 
 > All gateway endpoints return stub responses. Full persistence scheduled for v5. JWT required on all routes.
 
-#### Merchant Relations — SD-89
+#### Merchant Relations  -  SD-89
 
 | Method | Route | Description |
 |---|---|---|
@@ -212,7 +235,7 @@ Cards are a **sub-resource of Customer Agreement** — they belong to the custom
 | `PATCH` | `/api/v1/merchants/:id` | Update limit, webhook URL, settlement schedule, or status. |
 | `POST` | `/api/v1/merchants/:id/webhooks` | Register webhook endpoint for payment event callbacks. |
 
-#### Payment Order — SD-64 + SD-65 (Routing)
+#### Payment Order  -  SD-64 + SD-65 (Routing)
 
 | Method | Route | Description |
 |---|---|---|
@@ -232,12 +255,44 @@ initiated → confirmed → authorized → captured → settled
                                               ↘ refunded
 ```
 
-#### Token Vault — SD-57
+#### Token Vault  -  SD-57
 
 | Method | Route | Description |
 |---|---|---|
 | `POST` | `/api/v1/gateway/tokens` | Create token vault entry. Returns `tokenVaultCardToken` (surrogate, not CHD). |
 | `GET` | `/api/v1/gateway/tokens/:token` | Token metadata. `tokenVaultNetworkToken` (QE:none) **never** returned. |
+
+---
+
+## RBAC and Access Control
+
+### Role enforcement (backend middleware)
+
+| Role | Blocked prefixes | Allowed via dedicated endpoint |
+|---|---|---|
+| `customer` | `/api/v1/fraud`, `/api/v1/customer` | `/api/v1/auth/me` (own profile), `/api/v1/transactions/:id/notes` (case notes) |
+| `level1_analyst` | None | All analyst endpoints |
+| `level2_investigator` | None | All analyst endpoints + sensitive fields with escalation token |
+| `security_auditor` | None | All endpoints read-only |
+
+### Escalation token flow (FR-v2-11)
+
+1. L1 calls `POST /api/v1/fraud/:id/escalate` with `{ escalationReason }`.
+2. L2 calls `POST /api/v1/fraud/:id/escalate/approve`.
+3. Server calls `generateToken(caseId, 'level2_investigator')` and returns `{ escalationToken, tokenExpiresAt }`.
+4. L2 includes the token in `X-Escalation-Token` header on subsequent customer/transaction requests.
+5. RBAC middleware validates the token and grants DEK-sensitive access to QE:none fields.
+6. Every sensitive field access writes a `field_accessed` event to `fraudDiagnosisCaseEvents`.
+
+Token TTL: 4 hours (in-memory store, per-process).
+
+### `X-Demo-Role` header
+
+For simulator mode and testing, the RBAC role can be overridden by sending:
+```
+X-Demo-Role: level2_investigator
+```
+This header takes precedence over the JWT `role` claim. Combined with `X-Escalation-Token`, it enables the simulator to demonstrate L2 access without real authentication.
 
 ---
 
@@ -249,14 +304,14 @@ initiated → confirmed → authorized → captured → settled
 
 | Code | Meaning |
 |---|---|
-| `400` | Bad request — missing or invalid fields |
+| `400` | Bad request  -  missing or invalid fields |
 | `401` | Missing or invalid Bearer JWT |
-| `403` | Forbidden — e.g. raw endpoint in production |
+| `403` | Forbidden  -  e.g. raw endpoint in production |
 | `404` | Resource not found |
-| `409` | Conflict — duplicate idempotency key |
+| `409` | Conflict  -  duplicate idempotency key |
 | `422` | Invalid state transition |
 | `500` | Unexpected server error |
-| `503` | Atlas unavailable — degraded mode |
+| `503` | Atlas unavailable  -  degraded mode |
 
 ---
 
@@ -270,4 +325,4 @@ initiated → confirmed → authorized → captured → settled
 | QE:equality fields not echoed | `customerEmailAddress`, `customerMobilePhoneNumber`, `customerAgreementReference` stripped from all GET responses |
 | `merchantApiKeyHash` never exposed | All GET /merchants responses strip this field |
 | `tokenVaultNetworkToken` never exposed | All GET /gateway/tokens responses strip this field |
-| Level 2 field gating | `customerAgreementSensitive` (address, govId) only accessible with DEK-sensitive — v2 escalation token |
+| Level 2 field gating | `customerAgreementSensitive` (address, govId) only accessible with DEK-sensitive  -  v2 escalation token |

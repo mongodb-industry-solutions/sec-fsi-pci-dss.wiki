@@ -412,11 +412,11 @@ This is one of the most important design decisions in the v2 architecture. The s
 
 | Requirement | How the escalation token satisfies it |
 |---|---|
-| **Req 7.1** — Restrict access to CHD to those with a business need | The token proves the business need: a specific case, at a specific time, reviewed and approved by the L2 investigator. Without the token, access is blocked regardless of role. |
-| **Req 7.2** — Access control system that restricts access based on need to know | The role alone (`level2_investigator`) does not grant access. Access requires role + token + case match. This is a two-factor access control on sensitive data. |
-| **Req 10.2** — Audit trail for access to CHD | Every sensitive field access writes a `field_accessed` audit event with: timestamp, role, caseId, and the exact field names accessed. The audit event is linked to the case that justified the access, not just to the user. |
-| **Req 10.3** — Protect audit logs from destruction | The audit events are written to the `fraudDiagnosisCaseEvents` collection, separate from the case document itself, with no delete API exposed. |
-| **NFR-v2-02** — Security test | A forged `X-Demo-Role: level2_investigator` header without a valid token still returns 403. Role claim alone cannot unlock sensitive data. |
+| **Req 7.1**:  Restrict access to CHD to those with a business need | The token proves the business need: a specific case, at a specific time, reviewed and approved by the L2 investigator. Without the token, access is blocked regardless of role. |
+| **Req 7.2**:  Access control system that restricts access based on need to know | The role alone (`level2_investigator`) does not grant access. Access requires role + token + case match. This is a two-factor access control on sensitive data. |
+| **Req 10.2**:  Audit trail for access to CHD | Every sensitive field access writes a `field_accessed` audit event with: timestamp, role, caseId, and the exact field names accessed. The audit event is linked to the case that justified the access, not just to the user. |
+| **Req 10.3**:  Protect audit logs from destruction | The audit events are written to the `fraudDiagnosisCaseEvents` collection, separate from the case document itself, with no delete API exposed. |
+| **NFR-v2-02**:  Security test | A forged `X-Demo-Role: level2_investigator` header without a valid token still returns 403. Role claim alone cannot unlock sensitive data. |
 
 **Why the Security Auditor does NOT require a token:**
 
@@ -433,8 +433,8 @@ Role decision matrix:
 ├──────────────────────────┼────────────────────────┼─────────────────────────────────┤
 │ customer                 │ Own record only, no    │ N/A (no sensitive access)       │
 │ level1_analyst           │ No                     │ N/A (access blocked entirely)   │
-│ level2_investigator      │ Yes (with token)       │ YES — per-case, 4h TTL          │
-│ security_auditor         │ Yes (direct)           │ No — oversight mandate          │
+│ level2_investigator      │ Yes (with token)       │ YES,  per-case, 4h TTL          │
+│ security_auditor         │ Yes (direct)           │ No, oversight mandate          │
 └──────────────────────────┴────────────────────────┴─────────────────────────────────┘
 ```
 

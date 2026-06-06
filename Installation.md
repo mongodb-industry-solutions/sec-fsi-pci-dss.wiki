@@ -37,12 +37,12 @@ Open `.env` and set at minimum:
 
 MongoDB Queryable Encryption requires a shared library (`mongo_crypt_v1`) that is **not** bundled with the npm packages.
 
-**Step 1 — Download the library:**
+**Step 1:  Download the library:**
 
 Go to [mongodb.com/try/download/enterprise](https://www.mongodb.com/try/download/enterprise)  
 → Select your platform → **"Cryptography Library (crypt_shared)"**
 
-**Step 2 — Add to `.env`:**
+**Step 2:  Add to `.env`:**
 
 ```bash
 # Windows
@@ -61,7 +61,7 @@ MONGODB_CRYPT_SHARED_LIB_PATH=/usr/lib/mongo_crypt_v1.so
 
 ### 🔑 Local KMS (no AWS required)
 
-Use the built-in generator — it produces the correct 96-byte key in a single command:
+Use the built-in generator,  it produces the correct 96-byte key in a single command:
 
 ```bash
 npm run setup:key
@@ -249,14 +249,14 @@ Before merging or releasing, confirm:
 | `npm run setup:key` | **Generate a 96-byte `LOCAL_MASTER_KEY_BASE64`** for offline/local KMS |
 | `npm run setup:db` | Create QE collections, provision DEKs and indexes |
 | `npm run setup:seed` | Insert synthetic demo data (auto-generates JSON files if missing; idempotent) |
-| `npm run setup:generate` | Re-generate fresh JSON seed data files (use before re-seeding with new data) |
+| `npm run setup:data` | Re-generate fresh JSON seed data files via `bin/generate.ts` (use before re-seeding with new data). Note: manual files (`authDomains.json`, `customerCreditRatings.json`) are never overwritten. |
 | `npm run dev` | Start frontend and backend concurrently (hot reload) |
 | `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
 | `npm run dev:backend` | Start only the Fastify API (:3001) |
 | `npm run build` | Build frontend and backend for production |
 | `npm run test` | Run unit + integration tests (Vitest) |
-| `npm run test:unit` | Unit tests only — no Atlas required |
-| `npm run test:integration` | Integration tests — requires `TEST_MONGODB_URI` |
+| `npm run test:unit` | Unit tests only  -  no Atlas required |
+| `npm run test:integration` | Integration tests  -  requires `TEST_MONGODB_URI` |
 | `npm run test:e2e` | Playwright E2E tests |
 | `npm run test:e2e:ui` | Playwright interactive UI mode |
 | `npm run test:e2e:debug` | Playwright debug mode |
