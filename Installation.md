@@ -283,7 +283,7 @@ Set breakpoints in any TypeScript source file and launch the relevant configurat
 
 ---
 
-## 8. Admin Panel
+## 8. 💻 Admin Panel
 
 The demo ships with a lightweight data-administration panel at `/admin` for managing seed data and running setup operations during development. It is not part of the demo narrative and should not be shown to prospects.
 
