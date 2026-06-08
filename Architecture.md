@@ -28,20 +28,22 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 |  Payment Gateway | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
 |  Next.js / React.js  (port 3000)     |     |  Core banking platform      |     |  AI fraud-detection agent   |
 |                                      |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
-+----------------+---------------------+     +-------------+---------------+     +---------------+-------------+
-                 | HTTPS / REST                            |  REST / Webhooks                    ^ 
-                 |                                         | (inbound events +                   |
-                 |                                         |  consent-gated reads)               |
-                 +-----------------------------------------+                                     |
-                 |                                                                               | 
-                 v                                                                               |
-+-------------------------------------+  REST / Tool calls                                       |
-|  Payment Gateway | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
++----------------+---------------------+     +----------+------------------+     +---------------+-------------+
+           HTTPS |                               HTTPS  |       ^  HTTPS                         ^  HTTPS
+            REST |                                REST  |       |  Webhooks                      |  Webhooks   
+                 |          payment initiation requests |       |  REST                          |  REST
+                 |          and read card data          |       |                                |
+                 +--------------------------------------+       |                                |
+                 |                                              |                                | 
+                 v                                              |                                |
++-------------------------------------+  REST / Tool calls      |                                |
+|  Payment Gateway | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┴ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
 |  Authentication, business logic,    |                 +------------------+
 |  Fastify, QE MongoDB client         | <-------------> |  AWS KMS         |  
 +----------------+--------------------+                 |  Customer Master |  
                  | MongoDB Wire Protocol                |  Key (CMK)       |
                  | (TLS 1.3)                            +------------------+ 
+                 |
                  v
 +-------------------------------------+
 |  MongoDB Atlas  (M10+)              |
@@ -53,13 +55,13 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 
 ### How each system contributes
 
-The Payment Security service plays the role of the **Payment Gateway** in the standard card payment chain: `Merchant backend → Payment Gateway → Processor → Acquirer → Card Network → Issuer`. Card-lifecycle events (authorization responses, settlement notifications, chargebacks) arrive at the gateway from the card network side — they are not sourced from Leafy Bank. Leafy Bank is the merchant backend: it initiates payment requests and receives authorization outcomes.
+The Payment Security service plays the role of the **Payment Gateway** in the standard card payment chain: `Merchant backend → Payment Gateway → Processor → Acquirer → Card Network → Issuer`. Card-lifecycle events (authorization responses, settlement notifications, chargebacks) arrive at the gateway from the card network side; they are not sourced from Leafy Bank. Leafy Bank is the merchant backend: it initiates payment requests and receives authorization outcomes.
 
 | System | Role in the ecosystem | Integration with Payment Security |
 |---|---|---|
-| **Leafy Bank — Transactions Service (`:8001`)** | **Merchant backend.** Owns ACID (Atomicity, Consistency, Isolation, Durability)-safe fund transfers, account management, and payment order initiation. Calls the Payment Gateway to create, confirm, and capture payments. | Sends payment initiation requests (`POST /payment/create`, `confirm`, `capture`) to the Payment Security API. Authorization outcomes and settlement status flow back from the gateway to Leafy Bank — not the other way around. Card-lifecycle events (auth responses, chargebacks) originate from the card network / processor downstream of the gateway. |
-| **Leafy Bank — Open Finance Service (`:8003`)** | **AISP (Account Information Service Provider)** in PSD2 (Payment Services Directive 2) terms. Aggregates financial data from external institutions on behalf of the customer. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth (Open Authorization) 2.0 / FAPI (Financial-grade API) flow, planned as a future iteration). This is the primary Open Finance integration point. |
-| **Agentic ThreatSight360** | Financial crime detection and AML (Anti-Money Laundering) / KYC (Know Your Customer) compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR (Suspicious Activity Report) Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption — it operates through the same API surface as human investigators. |
+| **Leafy Bank: Transactions Service (`:8001`)** | **Merchant backend.** Owns ACID (Atomicity, Consistency, Isolation, Durability)-safe fund transfers, account management, and payment order initiation. Calls the Payment Gateway to create, confirm, and capture payments. | Sends payment initiation requests (`POST /payment/create`, `confirm`, `capture`) to the Payment Security API. Authorization outcomes and settlement status flow back from the gateway to Leafy Bank, not the other way around. Card-lifecycle events (auth responses, chargebacks) originate from the card network / processor downstream of the gateway. |
+| **Leafy Bank: Open Finance Service (`:8003`)** | **AISP (Account Information Service Provider)** in PSD2 (Payment Services Directive 2) terms. Aggregates financial data from external institutions on behalf of the customer. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth (Open Authorization) 2.0 / FAPI (Financial-grade API) flow, planned as a future iteration). This is the primary Open Finance integration point. |
+| **Agentic ThreatSight360** | Financial crime detection and AML (Anti-Money Laundering) / KYC (Know Your Customer) compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR (Suspicious Activity Report) Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption; it operates through the same API surface as human investigators. |
 | **Payment Security (this demo)** | **Payment Gateway.** PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, gateway orchestration, and the fraud-case lifecycle. | Receives payment requests from Leafy Bank upstream, routes to processor/acquirer downstream (simulated in v1–v3, implemented in v4), and exposes fraud investigation endpoints consumed by ThreatSight360. |
 
 ### Internal layers
