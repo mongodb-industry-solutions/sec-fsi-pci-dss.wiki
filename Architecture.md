@@ -107,7 +107,7 @@ The demo implements strict BIAN Service Domain separation. All 20 previously ide
 
 | BIAN requirement | Implementation | Status |
 |---|---|---|
-| **PII in SD-13 only** | `party` collection owns `partyEmailAddress`, `partyMobilePhoneNumber`, `partyName`. `customerAgreementProcedure` stores only a `partyInstanceReference` FK. | ✅ Strict BIAN |
+| **PII in SD-13 only** | `party` collection owns `partyEmailAddress` (QE:equality), `partyMobilePhoneNumber` (QE:equality), `partyName`. `customerAgreementProcedure` stores only a `partyInstanceReference` FK. The service layer (`buildResponse`, `getSelfProfile`) reads PII from `party` and maps it to the API response — no PII is stored or read from `customerAgreementProcedure`. | ✅ Strict BIAN |
 | **Control Record type suffixes** | All collection names carry the CR suffix: `customerAgreementProcedure`, `cardTransactionLog`, `paymentCardManagement`, `partyAuthenticationAssessment`, `customerCreditRatingState`, `customerAuthenticationAssessment` | ✅ Strict BIAN |
 | **SD-91 for authentication** | Credentials and roles live in `customerAuthenticationAssessment` (SD-91 Customer Authentication). `partyAuthenticationAssessment` (SD-16) is reserved for identity verification events only. | ✅ Strict BIAN |
 | **bianServiceDomain with spaces** | All documents carry `bianServiceDomain: 'Customer Agreement'` (with spaces), matching the BIAN catalogue exactly. | ✅ Strict BIAN |
@@ -137,7 +137,16 @@ Each MongoDB collection is named after a BIAN Service Domain, making it unambigu
 **2. Field names follow BIAN naming conventions.**
 BIAN defines a compound naming pattern: `<ControlRecord><Qualifier><AttributeType>`. The Control Record name mirrors the SD name (the Card Transaction SD manages a Control Record also named `cardTransaction`). `cardTransactionAccountReference` decomposes as: `cardTransaction` (Control Record) + `Account` (qualifier) + `Reference` (attribute type). This verbosity is intentional: `cardTransactionAccountReference` is unambiguous across any team, system, or regulator, while `accountRef` is not.
 
-**3. Sensitive fields live inline. The QE tier enforces the access boundary.**
+**3. Extended Reference Pattern — cost/benefit decisions.**
+BIAN allows embedding stable fields from a referenced SD to avoid multi-collection queries. Each use of this pattern was evaluated for staleness risk and BIAN alignment:
+
+| Denormalized field | Source | Keep? | Reason |
+|---|---|---|---|
+| `customerAuthenticationAssessment.customerAuthenticationUserName` | `party.partyName` | Yes | JWT `name` claim — avoids a DB lookup per authenticated request. Stale until next login (acceptable for a display label). Synced when `party.partyName` changes via `PATCH /auth/me`. |
+| `fraudDiagnosisCase.transactionSnapshot` | `cardTransactionLog` (display fields) | Yes | Single-query fraud investigation view. `cardTransactionStatus` is mutable but has a controlled update path in the service layer. BIAN SD-83 naturally references the card transaction event. |
+| `cardTransactionLog.cardTransactionMaskedPanDisplay` | `paymentCardManagement` | Yes | Immutable field (masked PAN never changes). Zero staleness risk. PCI DSS permits last-4 storage. |
+
+**4. Sensitive fields live inline. The QE tier enforces the access boundary.**
 BIAN's Control Record model keeps all attributes of a Service Domain in one collection. In v2 the demo follows this principle: sensitive QE:none fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `rawGatewayPayload`, etc.) are stored **inline** in `customerAgreementProcedure` and `cardTransactionLog`. Access control is enforced cryptographically: the Level 1 QE client uses an `encryptedFieldsMap` that omits QE:none fields, so the driver returns those fields as Binary ciphertext. The Level 2 QE client includes all fields and auto-decrypts them. No collection split is needed because the DEK tier (not a separate collection) is the compliance boundary.
 
 **4. The fraud investigation workflow follows the BIAN Fraud Diagnosis SD lifecycle.**
@@ -198,9 +207,9 @@ Party Data Management is the canonical identity store for every person, organisa
 | `partyInstanceReference` | PK | Plaintext | Yes (unique index) | UUID; referenced as FK by all other SDs |
 | `partyEmailAddress` | PII | QE:equality | Yes | Primary investigation search key |
 | `partyMobilePhoneNumber` | PII | QE:equality | Yes | Secondary investigation search key |
-| `partyName` | PII (low sensitivity) | Plaintext | No | Becomes QE:equality in v2 |
+| `partyName` | PII (low sensitivity) | Plaintext | No | Display name |
 | `partyType` | Operational | Plaintext | No | `customer`, `employee`, `service_account` |
-| `partyDateOfBirth` | PII | Plaintext | No | ISO 8601 date; becomes QE:none in v2 |
+| `partyDateOfBirth` | PII | Plaintext | No | ISO 8601 date; optional |
 | `partyNationality` | Operational | Plaintext | No | ISO 3166-1 alpha-2 |
 
 ---
@@ -244,6 +253,32 @@ Party Authentication (SD-16) covers the formal assessment of a party's identity 
 
 > This collection is structurally present but not exercised in v1-v3. It holds the SD-16 boundary as a clean extension point for formal identity verification flows (e.g., document verification, biometric check) in v4+.
 
+| Field | Classification | Mode | Searchable | Notes |
+|---|---|---|---|---|
+| `partyAuthenticationInstanceReference` | PK | Plaintext | Yes (unique index) | UUID |
+| `partyInstanceReference` | FK | Plaintext | Yes (index) | Links to `party` (SD-13) |
+| `partyAuthenticationLoginDomain` | Operational | Plaintext | No | `local` or `msentra` |
+| `partyAuthenticationAccountStatus` | Operational | Plaintext | No | `active`, `suspended` |
+
+---
+
+### authenticationDomain
+
+**BIAN origin:** Party Authentication (SD-16), support collection
+
+Stores the enabled authentication domains for the system (local credentials, Microsoft Entra, etc.). This is not a BIAN Control Record; it is a support collection that holds the configuration for each login domain referenced by `partyAuthenticationAssessment` and `customerAuthenticationAssessment`.
+
+| Field | Classification | Mode | Searchable | Notes |
+|---|---|---|---|---|
+| `partyAuthenticationDomainInstanceReference` | PK | Plaintext | Yes (unique index) | UUID |
+| `partyAuthenticationDomainName` | Operational | Plaintext | Yes (unique index) | `local`, `msentra`, `bigid` |
+| `partyAuthenticationDomainDisplayName` | Operational | Plaintext | No | Human-readable name shown in the login UI |
+| `partyAuthenticationDomainType` | Operational | Plaintext | No | `local`, `oidc`, `saml` |
+| `partyAuthenticationDomainFlowType` | Operational | Plaintext | No | `client_credentials`, `authorization_code`, `saml`, `oidc` |
+| `partyAuthenticationDomainEnabled` | Operational | Plaintext | No | Boolean; disabled domains reject login attempts |
+| `partyAuthenticationDomainAlertMessage` | Operational | Plaintext | No | Optional message shown when a domain is unavailable |
+| `partyAuthenticationDomainConfiguration` | Operational | Plaintext | No | Provider config: tenant ID, client ID, OIDC/SAML endpoints |
+
 ---
 
 ### customerAgreementProcedure
@@ -253,6 +288,8 @@ Party Authentication (SD-16) covers the formal assessment of a party's identity 
 Customer Agreement maintains the product and service contracts between the bank and its customers. In strict BIAN, PII is not stored here; the agreement holds a reference to the party and the business terms of the relationship.
 
 **Two-step lookup pattern:** Fraud investigators search for a customer by email or phone via the `party` collection (SD-13) first. The `partyInstanceReference` returned is then used to look up the agreement. `customerAgreementReference` (account reference) uses QE:equality for direct account-reference searches.
+
+**Base fields (all QE tiers):**
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -265,11 +302,9 @@ Customer Agreement maintains the product and service contracts between the bank 
 | `customerAgreementPreferredLanguage` | Operational | Plaintext | No | ISO 639-1 language code |
 | `customerAgreementPreferredPaymentCardReference` | FK | Plaintext | No | Link to saved card UUID (v4 recurring payment) |
 
----
+**Sensitive fields (Level 2 only, QE:none inline):**
 
-### customerAgreementProcedure
-
-The following high-sensitivity fields are stored **inline** in `customerAgreementProcedure` rather than in a separate collection. Access control is cryptographic: the Level 1 QE client's `encryptedFieldsMap` omits these fields, so the driver returns them as Binary ciphertext. Only the Level 2 QE client (activated by an escalation token) auto-decrypts them.
+The following high-sensitivity fields are stored **inline** in `customerAgreementProcedure`. Access control is cryptographic: the Level 1 QE client's `encryptedFieldsMap` omits these fields, so the driver returns them as Binary ciphertext. Only the Level 2 QE client (activated by an escalation token) auto-decrypts them.
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
@@ -289,6 +324,8 @@ Payment Card manages the lifecycle of payment instruments issued to customers: i
 
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
+| `paymentCardInstanceReference` | PK | Plaintext | Yes (unique index) | UUID |
+| `customerAgreementInstanceReference` | FK | Plaintext | Yes (index) | Links to `customerAgreementProcedure` (SD-53) |
 | `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | Surrogate for the PAN (Primary Account Number); not CHD (Cardholder Data) under PCI DSS v4.0 |
 | `paymentCardExpirationDate` | CHD | QE:none | No | MM/YY format; CHD when stored alongside a card reference |
 | `paymentCardMaskedPanDisplay` | Display only | Plaintext | No | `****-****-****-1234`; last 4 digits only, permitted by PCI DSS |
@@ -311,11 +348,15 @@ Card Transaction records and manages individual card payment events. Each docume
 
 **Why this collection is needed:** This is the primary event log of the payment flow. The account reference uses QE:equality so investigators can find all transactions for a given customer without that value leaving the application in plaintext.
 
+**Base fields (all QE tiers):**
+
 | Field | Classification | Mode | Searchable | Notes |
 |---|---|---|---|---|
+| `cardTransactionInstanceReference` | PK | Plaintext | Yes (unique index) | UUID |
+| `cardTransactionExternalReference` | External ID (optional) | Plaintext | No | Reference from the payment processor or gateway |
 | `cardTransactionAccountReference` | Account reference / PII | QE:equality | Yes | Fraud investigation search key |
 | `paymentCardReference` | Card token (not CHD) | Plaintext | Yes (standard index) | Same token as in `paymentCardManagement`; plaintext by PCI DSS design |
-| `cardTransactionAmount` | Operational | Plaintext | No | Object: `{ amount: number, currency: string }` (ISO 4217). Becomes QE:range in v2. |
+| `cardTransactionAmount` | Operational | Plaintext | No | Object: `{ amount: number, currency: string }` (ISO 4217) |
 | `cardTransactionDateTime` | Operational | Plaintext | No | Indexed for time-range queries |
 | `cardTransactionStatus` | Operational | Plaintext | No | `authorized`, `declined`, `pending`, `settled`, `disputed` |
 | `cardTransactionChannel` | Operational | Plaintext | No | `online`, `pos`, `contactless`, `atm` |
@@ -324,9 +365,7 @@ Card Transaction records and manages individual card payment events. Each docume
 | `cardTransactionInitiationType` | Operational | Plaintext | No | `customerInitiated` or `merchantInitiated` (v4 recurring payment) |
 | `cardTransactionMaskedPanDisplay` | Display only | Plaintext | No | Display copy; same value as `paymentCardMaskedPanDisplay` |
 
----
-
-### cardTransactionLog
+**Sensitive fields (Level 2 only, QE:none inline):**
 
 The following fields are stored **inline** in `cardTransactionLog`. Raw gateway payloads and processor metadata contain authorisation codes and network identifiers that are not accessible to Level 1 roles. The same QE tier pattern applies: Level 1 client omits them from its `encryptedFieldsMap`; Level 2 client auto-decrypts.
 
@@ -351,12 +390,23 @@ Fraud Diagnosis manages the lifecycle of fraud investigation cases: creation, as
 
 | Field | Classification | Mode | Notes |
 |---|---|---|---|
+| `fraudDiagnosisInstanceReference` | PK | Plaintext | UUID; primary key |
+| `fraudDiagnosisCaseReference` | Human-readable ID | Plaintext | `FD-2026-001234`; displayed in the investigation UI |
 | `cardTransactionInstanceReference` | FK | Plaintext | UUID pointing to `cardTransactionLog` (SD-254) |
 | `customerAgreementInstanceReference` | FK | Plaintext | UUID pointing to `customerAgreementProcedure` (SD-53) |
 | `transactionSnapshot` | Extended Reference | Plaintext | Embedded display fields from `cardTransactionLog`: amount, merchant, datetime, status, masked PAN |
 | `fraudDiagnosisCaseStatus` | Operational | Plaintext | `open`, `under_review`, `escalated`, `resolved_cleared`, `resolved_fraud`, `closed` |
 | `fraudDiagnosisCaseSeverity` | Operational | Plaintext | `low`, `medium`, `high`, `critical` |
-| `agentDraftDiagnosis` | AI output (v3) | Plaintext | Draft risk summary from the AI agent |
+| `fraudDiagnosisRequestDateTime` | Operational | Plaintext | Timestamp when the case was opened |
+| `fraudDiagnosisCaseClosingDateTime` | Operational (optional) | Plaintext | Timestamp when the case was resolved or closed |
+| `fraudDiagnosisAnalystInstanceReference` | FK (optional) | Plaintext | FK to `customerAuthenticationAssessment`; L1 analyst assigned to the case |
+| `fraudDiagnosisInvestigatorInstanceReference` | FK (optional) | Plaintext | FK to `customerAuthenticationAssessment`; L2 investigator who approved escalation |
+| `fraudDiagnosisAssessment` | Operational | Plaintext | Embedded object: `riskIndicators[]`, `fraudDiagnosisScore` (0-100), `fraudDiagnosisConclusion` |
+| `fraudDiagnosisEscalationRecord` | Operational (optional) | Plaintext | Populated when status becomes `escalated`: escalation datetime, reason, actor FKs |
+| `fraudDiagnosisCaseNotes` | Operational (optional) | Plaintext | Analyst notes; visible to L1/L2/Auditor |
+| `fraudDiagnosisCustomerSubjectNotes` | Operational (optional) | Plaintext | Customer-facing notes visible in the transaction detail view |
+| `fraudDiagnosisResolutionRecord` | Operational (optional) | Plaintext | Populated on close: datetime, outcome (`cleared`, `confirmed_fraud`, `referred`), notes, resolver FK |
+| `agentDraftDiagnosis` | AI output (v3) | Plaintext | Draft risk summary: summary, recommended action, confidence score (0-100), supporting evidence |
 | `schemaVersion` | Operational | Plaintext | Schema Versioning Pattern: `1` in v1, incremented per iteration |
 
 ---
@@ -475,6 +525,19 @@ erDiagram
         string customerAuthenticationEmailAddress "QE:equality"
         string customerAuthenticationCredentialHash "bcrypt"
         string customerAuthenticationUserRole
+        string customerAuthenticationLoginDomain
+    }
+    partyAuthenticationAssessment {
+        string partyAuthenticationInstanceReference PK
+        string partyInstanceReference FK
+        string partyAuthenticationLoginDomain
+        string partyAuthenticationAccountStatus
+    }
+    authenticationDomain {
+        string partyAuthenticationDomainInstanceReference PK
+        string partyAuthenticationDomainName
+        string partyAuthenticationDomainType
+        boolean partyAuthenticationDomainEnabled
     }
     customerAgreementProcedure {
         string customerAgreementInstanceReference PK
@@ -541,12 +604,17 @@ erDiagram
     }
 
     party ||--o{ customerAuthenticationAssessment : "authenticates as"
+    party ||--o{ partyAuthenticationAssessment : "identity verified via"
     party ||--o{ customerAgreementProcedure : "party of"
+    partyAuthenticationAssessment }o--|| authenticationDomain : "uses domain"
+    customerAuthenticationAssessment }o--|| authenticationDomain : "uses domain"
     customerAgreementProcedure ||--o{ paymentCardManagement : "owns"
     paymentCardManagement ||--o{ cardTransactionLog : "used in"
     cardTransactionLog ||--o{ fraudDiagnosisCase : "triggers"
     customerAgreementProcedure ||--o{ fraudDiagnosisCase : "subject of"
     fraudDiagnosisCase ||--o{ fraudDiagnosisCaseEvents : "audit trail"
+    customerAuthenticationAssessment ||--o{ fraudDiagnosisCase : "assigned as analyst or investigator"
+    customerAuthenticationAssessment ||--o{ fraudDiagnosisCaseEvents : "performed action"
     customerAgreementProcedure ||--o| customerCreditRatingState : "HRPC risk profile"
     party ||--o{ consentAgreement : "grants consent"
     customerAgreementProcedure ||--o{ consentAgreement : "consent scope"
@@ -557,8 +625,11 @@ erDiagram
 - `||--||`: one-to-one relationship
 - `||--o{`: one-to-many relationship
 - `||--o|`: one-to-zero-or-one relationship (not every customer has HRPC flags)
-- `customerCreditRatingState` links via `customerAgreementReference` (the QE:equality field), not the UUID, because HRPC lookups happen by account reference during investigation search.
+- `}o--||`: zero-or-many to exactly-one relationship
 - `party` is the root identity entity; all other SDs reference it via `partyInstanceReference` (BIAN SD-13 compliance).
+- `customerCreditRatingState` links via `customerAgreementReference` (the QE:equality field), not the UUID, because HRPC lookups happen by account reference during investigation search.
+- `partyAuthenticationAssessment` and `authenticationDomain` are SD-16 collections: the former records identity verification events per party, the latter holds the enabled login domain configurations.
+- `customerAuthenticationAssessment` links to `fraudDiagnosisCase` via two separate FK fields (`fraudDiagnosisAnalystInstanceReference`, `fraudDiagnosisInvestigatorInstanceReference`); the single relationship line represents both.
 - `consentAgreement` and `consentAccessLog` are v3 stubs for the Open Banking / Open Finance extension (SD-36).
 
 ---
