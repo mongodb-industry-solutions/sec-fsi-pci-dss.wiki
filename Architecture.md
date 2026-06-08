@@ -64,24 +64,6 @@ The Payment Security service plays the role of the **Payment Gateway** in the st
 | **Agentic ThreatSight360** | Financial crime detection and AML (Anti-Money Laundering) / KYC (Know Your Customer) compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR (Suspicious Activity Report) Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption; it operates through the same API surface as human investigators. |
 | **Payment Security (this demo)** | **Payment Gateway.** PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, gateway orchestration, and the fraud-case lifecycle. | Receives payment requests from Leafy Bank upstream, routes to processor/acquirer downstream (simulated in v1–v3, implemented in v4), and exposes fraud investigation endpoints consumed by ThreatSight360. |
 
-### Internal layers
-
-```
-  Frontend | Demo UI (port 3000)
-       |  HTTPS / REST
-       v
-  Backend | API (port 3001)  <---->  AWS KMS (CMK)
-  - JWT (JSON Web Token) authentication  [extensible to OAuth 2.0 + consent tokens]
-  - RBAC middleware (role + escalation token)
-  - QE MongoDB client (DEK-lookup / DEK-sensitive)
-  - [future] consent-scope validator -> DEK grant per field set
-       |  MongoDB Wire Protocol (TLS 1.3)
-       v
-  MongoDB Atlas (M10+)
-  - QE-protected fields stored as BSON subtype 06 ciphertext
-  - Atlas never holds a DEK or CMK
-```
-
 **Key points:**
 - The Payment Security service is the single source of truth for PCI DSS-scoped data. Leafy Bank and ThreatSight360 consume it; neither duplicates its storage or encryption logic.
 - The frontend never talks directly to the database.
