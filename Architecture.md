@@ -19,6 +19,8 @@ This document describes the structure of the FSI (Financial Services Industry) P
 
 This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection — those responsibilities belong to the two peer systems it integrates with.
 
+The architecture is also designed to serve as the foundation for an **Open Finance / Open Banking** extension. The stable REST API boundary, the field-level QE encryption model, and the DEK-per-access-tier pattern are the three technical primitives that Open Banking consent-scoped access requires. See [Open Finance / Open Banking readiness](#open-finance--open-banking-readiness) below.
+
 ### Microservices context
 
 ```
@@ -26,19 +28,20 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 |  Payment Gateway | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
 |  Next.js / React.js  (port 3000)     |     |  Core banking platform      |     |  AI fraud-detection agent   |
 |                                      |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
-+----------------+---------------------+     +-------------+---------------+     +-------------+---------------+
-                 | HTTPS / REST                            | REST / Webhooks                   | REST / Tool calls
-                 |                                         |                                   |
-                 |                                         |                                   |
-                 +-----------------------------------------+-----------------------------------+
-                 |
-                 v
-+-------------------------------------+                 +------------------+
-|  Payment Gateway | Backend | API    | <-------------> |  AWS KMS         |
-|  Authentication, business logic,    |                 |  Customer Master |
-|  Fastify, QE MongoDB client         |                 |  Key (CMK)       |
-+----------------+--------------------+                 +------------------+
-                 | MongoDB Wire Protocol (TLS 1.3)
++----------------+---------------------+     +-------------+---------------+     +---------------+-------------+
+                 | HTTPS / REST                            |  REST / Webhooks                    ^ 
+                 |                                         | (inbound events +                   |
+                 |                                         |  consent-gated reads)               |
+                 +-----------------------------------------+                                     |
+                 |                                                                               | 
+                 v                                                                               |
++-------------------------------------+  REST / Tool calls                                       |
+|  Payment Gateway | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
+|  Authentication, business logic,    |                 +------------------+
+|  Fastify, QE MongoDB client         | <-------------> |  AWS KMS         |  
++----------------+--------------------+                 |  Customer Master |  
+                 | MongoDB Wire Protocol                |  Key (CMK)       |
+                 | (TLS 1.3)                            +------------------+ 
                  v
 +-------------------------------------+
 |  MongoDB Atlas  (M10+)              |
@@ -50,9 +53,10 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 
 ### How each system contributes
 
-| System | Role in the ecosystem | Integration point |
+| System | Role in the ecosystem | Integration with Payment Security |
 |---|---|---|
-| **Leafy Bank** | Payment execution and core banking. Owns account creation, ACID-safe fund transfers, and card issuance. The Transactions Service (`:8001`) is the authoritative source of payment events. | Sends card-lifecycle and transaction-created webhooks to the Payment Security API. The demo records these as `cardTransaction` and `paymentCard` documents without re-implementing the payment rail. |
+| **Leafy Bank — Transactions Service (`:8001`)** | Authoritative source of payment execution. Owns ACID-safe fund transfers, card issuance, and settlement. | Sends card-lifecycle and transaction-created events to the Payment Security API. The demo records these as `cardTransaction` and `paymentCard` documents without re-implementing the payment rail. |
+| **Leafy Bank — Open Finance Service (`:8003`)** | Aggregates financial data from external institutions on behalf of the customer. Acts as an AISP (Account Information Service Provider) in PSD2 terms. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth 2.0 / FAPI flow, planned as a future iteration). This is the primary Open Finance integration point. |
 | **Agentic ThreatSight360** | Financial crime detection and AML/KYC compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption — it operates through the same API surface as human investigators. |
 | **Payment Security (this demo)** | PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, and the fraud-case lifecycle. | Consumed by both peers; does not call out to them. All QE decryption happens inside this service's process memory. |
 
@@ -60,17 +64,18 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 
 ```
   Frontend | Demo UI (port 3000)
-       │  HTTPS / REST
-       ▼
-  Backend | API (port 3001)  ◀────▶  AWS KMS (CMK)
-  – JWT authentication
-  – RBAC middleware (role + escalation token)
-  – QE MongoDB client (DEK-lookup / DEK-sensitive)
-       │  MongoDB Wire Protocol (TLS 1.3)
-       ▼
+       |  HTTPS / REST
+       v
+  Backend | API (port 3001)  <---->  AWS KMS (CMK)
+  - JWT authentication  [extensible to OAuth 2.0 + consent tokens]
+  - RBAC middleware (role + escalation token)
+  - QE MongoDB client (DEK-lookup / DEK-sensitive)
+  - [future] consent-scope validator -> DEK grant per field set
+       |  MongoDB Wire Protocol (TLS 1.3)
+       v
   MongoDB Atlas (M10+)
-  – QE-protected fields stored as BSON subtype 06 ciphertext
-  – Atlas never holds a DEK or CMK
+  - QE-protected fields stored as BSON subtype 06 ciphertext
+  - Atlas never holds a DEK or CMK
 ```
 
 **Key points:**
@@ -80,6 +85,25 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 - Atlas stores binary ciphertext (BSON subtype 06) for all QE-protected fields. A MongoDB admin with full cluster access sees only opaque bytes.
 - TLS 1.3 protects all data in transit between the API and Atlas.
 - All callers — the Demo UI, Leafy Bank webhooks, and ThreatSight360 tool calls — go through the same API endpoints and are subject to the same RBAC and DEK-access rules.
+
+### Open Finance / Open Banking readiness
+
+Open Banking regulations (PSD2 in Europe, CDR in Australia, and emerging Open Finance frameworks globally) require three technical capabilities: a stable API boundary that third-party providers (TPPs) can call with scoped tokens, field-level access control tied to customer consent rather than internal roles, and an immutable audit trail of every TPP data access.
+
+This architecture addresses all three without requiring structural changes to the storage or encryption layer:
+
+| Open Finance requirement | How this architecture supports it |
+|---|---|
+| **Stable versioned API (FAPI / PSD2)** | The Backend API is the only entry point. No caller reads Atlas directly. Adding OAuth 2.0 / FAPI token validation is a middleware addition — it does not change the storage or encryption layer. |
+| **Field-level consent-scoped access** | QE uses two DEKs today (`DEK-lookup` for searchable PII, `DEK-sensitive` for high-sensitivity fields). This model extends naturally: a `DEK-consent-<scope>` can be issued per customer consent grant, restricting a TPP to exactly the fields the customer authorized. Atlas never sees which DEK a caller holds — enforcement is entirely in the API process. |
+| **Immutable audit trail** | `fraudDiagnosisCaseEvents` is already an append-only collection. A future `consentAccessLog` collection follows the same pattern: every TPP field access writes a signed event, satisfying PCI DSS Req 10 and PSD2 access-log obligations simultaneously. |
+| **Consent revocation** | Revoking a consent grant means revoking or rotating the corresponding DEK in AWS KMS. The revocation is cryptographic and immediate: the TPP can no longer decrypt previously authorized fields, even from cached Atlas ciphertext. |
+
+**What a future Open Finance module would add:**
+- OAuth 2.0 authorization code flow (FAPI 1.0/2.0) as an alternative auth path in the API middleware
+- `consentAgreement` and `consentAccessLog` collections (maps to BIAN SD-36 Information Provider Operations)
+- A `DEK-consent-<scope>` per customer per TPP, provisioned and managed in AWS KMS alongside the existing DEKs
+- Leafy Bank's Open Finance Service (`:8003`) as the first TPP consumer of the consent-gated API endpoints
 
 ---
 
