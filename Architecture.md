@@ -17,7 +17,7 @@ This document describes the structure of the FSI (Financial Services Industry) P
 
 ## 1. 🧱 System Architecture 
 
-This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection — those responsibilities belong to the two peer systems it integrates with.
+This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection, those responsibilities belong to the two peer systems it integrates with.
 
 The architecture is also designed to serve as the foundation for an **Open Finance / Open Banking** extension. The stable REST API boundary, the field-level QE encryption model, and the DEK-per-access-tier pattern are the three technical primitives that Open Banking consent-scoped access requires. See [Open Finance / Open Banking readiness](#open-finance--open-banking-readiness) below.
 
@@ -57,7 +57,7 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 |---|---|---|
 | **Leafy Bank — Transactions Service (`:8001`)** | Authoritative source of payment execution. Owns ACID-safe fund transfers, card issuance, and settlement. | Sends card-lifecycle and transaction-created events to the Payment Security API. The demo records these as `cardTransaction` and `paymentCard` documents without re-implementing the payment rail. |
 | **Leafy Bank — Open Finance Service (`:8003`)** | Aggregates financial data from external institutions on behalf of the customer. Acts as an AISP (Account Information Service Provider) in PSD2 terms. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth 2.0 / FAPI flow, planned as a future iteration). This is the primary Open Finance integration point. |
-| **Agentic ThreatSight360** | Financial crime detection and AML/KYC compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption — it operates through the same API surface as human investigators. |
+| **Agentic ThreatSight360** | Financial crime detection and AML/KYC compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption, it operates through the same API surface as human investigators. |
 | **Payment Security (this demo)** | PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, and the fraud-case lifecycle. | Consumed by both peers; does not call out to them. All QE decryption happens inside this service's process memory. |
 
 ### Internal layers
@@ -84,7 +84,7 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 - The Backend API decrypts protected fields in its own process memory using keys fetched from AWS KMS at request time. No other system in the ecosystem can decrypt these fields.
 - Atlas stores binary ciphertext (BSON subtype 06) for all QE-protected fields. A MongoDB admin with full cluster access sees only opaque bytes.
 - TLS 1.3 protects all data in transit between the API and Atlas.
-- All callers — the Demo UI, Leafy Bank webhooks, and ThreatSight360 tool calls — go through the same API endpoints and are subject to the same RBAC and DEK-access rules.
+- All callers, the Demo UI, Leafy Bank webhooks, and ThreatSight360 tool calls go through the same API endpoints and are subject to the same RBAC and DEK-access rules.
 
 ### Open Finance / Open Banking readiness
 
@@ -94,8 +94,8 @@ This architecture addresses all three without requiring structural changes to th
 
 | Open Finance requirement | How this architecture supports it |
 |---|---|
-| **Stable versioned API (FAPI / PSD2)** | The Backend API is the only entry point. No caller reads Atlas directly. Adding OAuth 2.0 / FAPI token validation is a middleware addition — it does not change the storage or encryption layer. |
-| **Field-level consent-scoped access** | QE uses two DEKs today (`DEK-lookup` for searchable PII, `DEK-sensitive` for high-sensitivity fields). This model extends naturally: a `DEK-consent-<scope>` can be issued per customer consent grant, restricting a TPP to exactly the fields the customer authorized. Atlas never sees which DEK a caller holds — enforcement is entirely in the API process. |
+| **Stable versioned API (FAPI / PSD2)** | The Backend API is the only entry point. No caller reads Atlas directly. Adding OAuth 2.0 / FAPI token validation is a middleware addition, it does not change the storage or encryption layer. |
+| **Field-level consent-scoped access** | QE uses two DEKs today (`DEK-lookup` for searchable PII, `DEK-sensitive` for high-sensitivity fields). This model extends naturally: a `DEK-consent-<scope>` can be issued per customer consent grant, restricting a TPP to exactly the fields the customer authorized. Atlas never sees which DEK a caller holds enforcement is entirely in the API process. |
 | **Immutable audit trail** | `fraudDiagnosisCaseEvents` is already an append-only collection. A future `consentAccessLog` collection follows the same pattern: every TPP field access writes a signed event, satisfying PCI DSS Req 10 and PSD2 access-log obligations simultaneously. |
 | **Consent revocation** | Revoking a consent grant means revoking or rotating the corresponding DEK in AWS KMS. The revocation is cryptographic and immediate: the TPP can no longer decrypt previously authorized fields, even from cached Atlas ciphertext. |
 
