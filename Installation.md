@@ -280,3 +280,26 @@ VS Code debug configurations are provided in `.vscode/launch.json`:
 | `Frontend: Attach to Running (port 9230)` | Attach to an already-running Next.js process |
 
 Set breakpoints in any TypeScript source file and launch the relevant configuration from the **Run and Debug** panel (`Ctrl+Shift+D` / `⇧⌘D`).
+
+---
+
+## 8. Admin Panel
+
+The demo ships with a lightweight data-administration panel at `/admin` for managing seed data and running setup operations during development. It is not part of the demo narrative and should not be shown to prospects.
+
+Access is gated by two environment variables in `.env`:
+
+```bash
+ADM_USER=admin          # admin username
+ADM_PASS=<sha256-hash>  # SHA-256 hash of the admin password
+```
+
+Generate the hash for your chosen password:
+
+```bash
+echo -n "mypassword" | sha256sum   # Linux / macOS
+# or
+node -e "require('crypto').createHash('sha256').update('mypassword').digest('hex')" | Write-Host
+```
+
+These variables are optional. If absent, the admin login always returns 401.
