@@ -17,7 +17,9 @@ This document describes the structure of the FSI (Financial Services Industry) P
 
 ## 1. System Architecture 🏗️
 
-The application has three layers: a browser-based frontend, a backend API (Application Programming Interface), and a MongoDB Atlas database. AWS (Amazon Web Services) KMS (Key Management Service) sits outside the data path and holds the master encryption key.
+This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection — those responsibilities belong to the two peer systems it integrates with.
+
+### Microservices context
 
 ```
 +--------------------------------------+     +-----------------------------+     +-----------------------------+
@@ -46,13 +48,38 @@ The application has three layers: a browser-based frontend, a backend API (Appli
 +-------------------------------------+
 ```
 
+### How each system contributes
+
+| System | Role in the ecosystem | Integration point |
+|---|---|---|
+| **Leafy Bank** | Payment execution and core banking. Owns account creation, ACID-safe fund transfers, and card issuance. The Transactions Service (`:8001`) is the authoritative source of payment events. | Sends card-lifecycle and transaction-created webhooks to the Payment Security API. The demo records these as `cardTransaction` and `paymentCard` documents without re-implementing the payment rail. |
+| **Agentic ThreatSight360** | Financial crime detection and AML/KYC compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption — it operates through the same API surface as human investigators. |
+| **Payment Security (this demo)** | PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, and the fraud-case lifecycle. | Consumed by both peers; does not call out to them. All QE decryption happens inside this service's process memory. |
+
+### Internal layers
+
+```
+  Frontend | Demo UI (port 3000)
+       │  HTTPS / REST
+       ▼
+  Backend | API (port 3001)  ◀────▶  AWS KMS (CMK)
+  – JWT authentication
+  – RBAC middleware (role + escalation token)
+  – QE MongoDB client (DEK-lookup / DEK-sensitive)
+       │  MongoDB Wire Protocol (TLS 1.3)
+       ▼
+  MongoDB Atlas (M10+)
+  – QE-protected fields stored as BSON subtype 06 ciphertext
+  – Atlas never holds a DEK or CMK
+```
+
 **Key points:**
+- The Payment Security service is the single source of truth for PCI DSS-scoped data. Leafy Bank and ThreatSight360 consume it; neither duplicates its storage or encryption logic.
 - The frontend never talks directly to the database.
-- The API decrypts protected fields in its own process memory, using keys fetched from AWS KMS at request time.
-- Atlas stores binary ciphertext for all QE (Queryable Encryption)-protected fields. A MongoDB employee or admin with full cluster access sees only opaque bytes for those fields.
-- TLS (Transport Layer Security) 1.3 protects all data in transit between the API and Atlas.
-- **Leafy Bank Demo** is the core banking platform (card issuance, account management) demo. It integrates with the Backend API via REST webhooks, for example, to push new card-issuance events or trigger fraud-case creation when a transaction is flagged by the network.
-- **Agentic ThreatSight360 Demo** is an autonomous AI fraud-detection agent. It calls the Backend API using the same REST endpoints (tool calls in its agentic loop), operating under a `level2_investigator` service credential. It can query QE-encrypted fields, open or update fraud cases, and write audit events, all subject to the same RBAC and encryption controls as a human investigator.
+- The Backend API decrypts protected fields in its own process memory using keys fetched from AWS KMS at request time. No other system in the ecosystem can decrypt these fields.
+- Atlas stores binary ciphertext (BSON subtype 06) for all QE-protected fields. A MongoDB admin with full cluster access sees only opaque bytes.
+- TLS 1.3 protects all data in transit between the API and Atlas.
+- All callers — the Demo UI, Leafy Bank webhooks, and ThreatSight360 tool calls — go through the same API endpoints and are subject to the same RBAC and DEK-access rules.
 
 ---
 
