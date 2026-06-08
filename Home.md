@@ -112,16 +112,14 @@ The data model follows **BIAN Service Domain** naming conventions. Collections a
 
 | Collection | BIAN Service Domain | QE Protection | Module |
 |---|---|---|---|
-| `partyAuthentication` | Party Authentication (SD-16) | equality: user email | `identity` |
+| `partyAuthenticationAssessment` | Party Authentication (SD-16) | equality: user email | `identity` |
 | `authenticationDomain` | Party Authentication (SD-16) | plaintext: provider config | `identity` |
-| `customerAgreement` | Customer Agreement (SD-53) | equality: email, phone, account reference | `customer` |
-| `customerAgreementSensitive` | Customer Agreement: Sensitive | none: address, government ID, risk notes | `customer` |
-| `paymentCard` | Payment Card (SD-88) | none: expiry date; card token is plaintext | `customer` |
-| `cardTransaction` | Card Transaction (SD-254) | equality: account reference; card token is plaintext (not CHD) | `transactions` |
-| `cardTransactionSensitive` | Card Transaction: Sensitive | none: gateway payload, processor metadata | `transactions` |
+| `customerAgreementProcedure` | Customer Agreement (SD-53) | equality: account reference; none (inline): address, government ID, risk notes | `customer` |
+| `paymentCardManagement` | Payment Card (SD-88) | none: expiry date; card token is plaintext | `customer` |
+| `cardTransactionLog` | Card Transaction (SD-254) | equality: account reference; none (inline): gateway payload, processor metadata | `transactions` |
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | plaintext: operational metadata only | `fraud` |
 | `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | plaintext: append-only audit log | `fraud` |
-| `customerCreditRating` | Customer Credit Rating (SD-60) | plaintext: HRPC risk classification flags | `fraud` |
+| `customerCreditRatingState` | Customer Credit Rating (SD-60) | plaintext: HRPC risk classification flags | `fraud` |
 | `merchantAgreement` *(v5)* | Merchant Relations (SD-89) | none: API key hash | `gateway` |
 | `paymentOrder` *(v5)* | Payment Order (SD-64) | plaintext + TTL index | `gateway` |
 | `tokenVault` *(v5)* | Card Etoken (SD-57) | none: network token | `gateway` |

@@ -27,14 +27,14 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ MODULE: customer  -  SD-53 Customer Agreement + SD-88 Payment Card                     │
 │ Routes: /api/v1/customer  ·  /api/v1/customer/:customerId/cards                        │
-│ Collections: customerAgreement (QE:equality on email/phone/accountRef)                 │
-│              customerAgreementSensitive (QE:none on address/govId)                     │
-│              paymentCard (QE:none on expiry date)                                      │
+│ Collections: customerAgreementProcedure (QE:equality on accountRef;                    │
+│                QE:none inline on address/govId/riskNotes)                              │
+│              paymentCardManagement (QE:none on expiry date)                            │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ MODULE: transactions  -  SD-254 Card Transaction                                       │
 │ Routes: /api/v1/transactions                                                           │
-│ Collections: cardTransaction (QE:equality on accountRef)                               │
-│              cardTransactionSensitive (QE:none on gateway payload)                     │
+│ Collections: cardTransactionLog (QE:equality on accountRef;                            │
+│                QE:none inline on gateway payload/processor metadata)                   │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ MODULE: fraud  -  SD-83 Fraud Diagnosis + SD-60 Customer Credit Rating (HRPC)          │
 │ Routes: /api/v1/fraud                                                                  │
@@ -112,7 +112,7 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 | `GET` | `/api/v1/customer?accountRef=<v>` | JWT (analyst+) | QE:equality search on `customerAgreementReference` |
 | `GET` | `/api/v1/customer/by-id/:id` | JWT (analyst+) | Lookup by `customerAgreementInstanceReference` UUID (plaintext lookup, no QE needed). Used by fraud case detail to auto-load the linked customer profile. |
 
-**L2 escalation token:** Pass `X-Escalation-Token: <token>` to receive sensitive fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`) from `customerAgreementSensitive`. Without the token, L2 receives basic data same as L1.
+**L2 escalation token:** Pass `X-Escalation-Token: <token>` to receive the inline QE:none fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`) stored in `customerAgreementProcedure`. Without the token, the Level 1 QE client is used and those fields return as Binary ciphertext, which the API strips from the response.
 
 > Encrypted QE:equality fields (`customerEmailAddress`, `customerMobilePhoneNumber`, `customerAgreementReference`) are **never echoed** in search responses  -  only used as predicates. They ARE returned by `GET /auth/me` (self-profile).
 
@@ -321,8 +321,8 @@ This header takes precedence over the JWT `role` claim. Combined with `X-Escalat
 |---|---|
 | Full PAN never stored | Frontend tokenizes (`tok_<uuid>`) before calling `POST /api/v1/transactions` |
 | CVV / PIN never stored | Not accepted at any endpoint (no field in any request schema) |
-| SAD never retained after auth | `cardTransactionSensitive.rawGatewayPayload` stores only the gateway JSON response |
+| SAD never retained after auth | `cardTransactionLog.rawGatewayPayload` stores only the gateway JSON response (QE:none, inline) |
 | QE:equality fields not echoed | `customerEmailAddress`, `customerMobilePhoneNumber`, `customerAgreementReference` stripped from all GET responses |
 | `merchantApiKeyHash` never exposed | All GET /merchants responses strip this field |
 | `tokenVaultNetworkToken` never exposed | All GET /gateway/tokens responses strip this field |
-| Level 2 field gating | `customerAgreementSensitive` (address, govId) only accessible with DEK-sensitive  -  v2 escalation token |
+| Level 2 field gating | Inline QE:none fields in `customerAgreementProcedure` and `cardTransactionLog` only accessible with DEK-sensitive via v2 escalation token |

@@ -378,8 +378,9 @@ This is one of the most important design decisions in the v2 architecture. The s
      |                           |                           |
      |                           |   ┌───────────────────────┴───────────────────┐
      |                           |   │ validateToken(<uuid>) → { caseId }        │
-     |                           |   │ query customerAgreement                   │
-     |                           |   │ query customerAgreementSensitive          │
+     |                           |   │ query customerAgreementProcedure          │
+     |                           |   │   via L2 QE client (auto-decrypts         │
+     |                           |   │   inline QE:none fields)                  │
      |                           |   │ appendAuditEvent(caseId,                  │
      |                           |   │   'field_accessed', 'level2_investigator' │
      |                           |   │  { fields: [address, govId, riskNotes] }) │
