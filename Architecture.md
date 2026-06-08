@@ -125,9 +125,9 @@ Each MongoDB collection is named after a BIAN Service Domain, making it unambigu
 |---|---|---|---|
 | Party Data Management | SD-13 | `party` | Yes (email, phone) |
 | Party Authentication | SD-16 | `partyAuthenticationAssessment` | No |
-| Customer Agreement | SD-53 | `customerAgreementProcedure` | Yes (accountRef QE:equality; address, govId, riskNotes QE:none — inline) |
+| Customer Agreement | SD-53 | `customerAgreementProcedure` | Yes (accountRef QE:equality; address, govId, riskNotes QE:none, stored inline) |
 | Payment Card | SD-88 | `paymentCardManagement` | Yes (expiry) |
-| Card Transaction | SD-254 | `cardTransactionLog` | Yes (accountRef QE:equality; rawGatewayPayload, processorMetadata QE:none — inline) |
+| Card Transaction | SD-254 | `cardTransactionLog` | Yes (accountRef QE:equality; rawGatewayPayload, processorMetadata QE:none, stored inline) |
 | Fraud Diagnosis | SD-83 | `fraudDiagnosisCase` | No |
 | Customer Credit Rating | SD-60 | `customerCreditRatingState` | No |
 | Customer Authentication | SD-91 | `customerAuthenticationAssessment` | Yes (email) |
@@ -137,8 +137,8 @@ Each MongoDB collection is named after a BIAN Service Domain, making it unambigu
 **2. Field names follow BIAN naming conventions.**
 BIAN defines a compound naming pattern: `<ControlRecord><Qualifier><AttributeType>`. The Control Record name mirrors the SD name (the Card Transaction SD manages a Control Record also named `cardTransaction`). `cardTransactionAccountReference` decomposes as: `cardTransaction` (Control Record) + `Account` (qualifier) + `Reference` (attribute type). This verbosity is intentional: `cardTransactionAccountReference` is unambiguous across any team, system, or regulator, while `accountRef` is not.
 
-**3. Sensitive fields live inline — the QE tier enforces the access boundary.**
-BIAN's Control Record model keeps all attributes of a Service Domain in one collection. In v2 the demo follows this principle: sensitive QE:none fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `rawGatewayPayload`, etc.) are stored **inline** in `customerAgreementProcedure` and `cardTransactionLog`. Access control is enforced cryptographically: the Level 1 QE client uses an `encryptedFieldsMap` that omits QE:none fields, so the driver returns those fields as Binary ciphertext. The Level 2 QE client includes all fields and auto-decrypts them. No collection split is needed because the DEK tier — not a separate collection — is the compliance boundary.
+**3. Sensitive fields live inline. The QE tier enforces the access boundary.**
+BIAN's Control Record model keeps all attributes of a Service Domain in one collection. In v2 the demo follows this principle: sensitive QE:none fields (`customerAgreementResidentialAddress`, `governmentIdentificationReference`, `rawGatewayPayload`, etc.) are stored **inline** in `customerAgreementProcedure` and `cardTransactionLog`. Access control is enforced cryptographically: the Level 1 QE client uses an `encryptedFieldsMap` that omits QE:none fields, so the driver returns those fields as Binary ciphertext. The Level 2 QE client includes all fields and auto-decrypts them. No collection split is needed because the DEK tier (not a separate collection) is the compliance boundary.
 
 **4. The fraud investigation workflow follows the BIAN Fraud Diagnosis SD lifecycle.**
 BIAN defines Fraud Diagnosis as a distinct business service with its own case lifecycle: open, under review, escalated, resolved. The `fraudDiagnosisCase` collection and its `fraudDiagnosisCaseStatus` field follow that lifecycle directly.
@@ -326,7 +326,7 @@ Card Transaction records and manages individual card payment events. Each docume
 
 ---
 
-### cardTransactionLog — sensitive fields (inline, v2)
+### cardTransactionLog
 
 The following fields are stored **inline** in `cardTransactionLog`. Raw gateway payloads and processor metadata contain authorisation codes and network identifiers that are not accessible to Level 1 roles. The same QE tier pattern applies: Level 1 client omits them from its `encryptedFieldsMap`; Level 2 client auto-decrypts.
 
