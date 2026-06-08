@@ -19,9 +19,9 @@ This document describes the structure of the FSI (Financial Services Industry) P
 
 This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection, those responsibilities belong to the two peer systems it integrates with.
 
-The architecture is also designed to serve as the foundation for an **Open Finance / Open Banking** extension. The stable REST API boundary, the field-level QE encryption model, and the DEK-per-access-tier pattern are the three technical primitives that Open Banking consent-scoped access requires. See [Open Finance / Open Banking readiness](#open-finance--open-banking-readiness) below.
+The architecture is also designed to serve as the foundation for an **Open Finance / Open Banking** extension. The stable REST (Representational State Transfer) API (Application Programming Interface) boundary, the field-level QE (Queryable Encryption) model, and the DEK (Data Encryption Key)-per-access-tier pattern are the three technical primitives that Open Banking consent-scoped access requires. See [Open Finance / Open Banking readiness](#open-finance--open-banking-readiness) below.
 
-### Microservices context
+### Components and integration context
 
 ```
 +--------------------------------------+     +-----------------------------+     +-----------------------------+
@@ -53,12 +53,14 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 
 ### How each system contributes
 
+The Payment Security service plays the role of the **Payment Gateway** in the standard card payment chain: `Merchant backend → Payment Gateway → Processor → Acquirer → Card Network → Issuer`. Card-lifecycle events (authorization responses, settlement notifications, chargebacks) arrive at the gateway from the card network side — they are not sourced from Leafy Bank. Leafy Bank is the merchant backend: it initiates payment requests and receives authorization outcomes.
+
 | System | Role in the ecosystem | Integration with Payment Security |
 |---|---|---|
-| **Leafy Bank — Transactions Service (`:8001`)** | Authoritative source of payment execution. Owns ACID-safe fund transfers, card issuance, and settlement. | Sends card-lifecycle and transaction-created events to the Payment Security API. The demo records these as `cardTransaction` and `paymentCard` documents without re-implementing the payment rail. |
-| **Leafy Bank — Open Finance Service (`:8003`)** | Aggregates financial data from external institutions on behalf of the customer. Acts as an AISP (Account Information Service Provider) in PSD2 terms. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth 2.0 / FAPI flow, planned as a future iteration). This is the primary Open Finance integration point. |
-| **Agentic ThreatSight360** | Financial crime detection and AML/KYC compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption, it operates through the same API surface as human investigators. |
-| **Payment Security (this demo)** | PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, and the fraud-case lifecycle. | Consumed by both peers; does not call out to them. All QE decryption happens inside this service's process memory. |
+| **Leafy Bank — Transactions Service (`:8001`)** | **Merchant backend.** Owns ACID (Atomicity, Consistency, Isolation, Durability)-safe fund transfers, account management, and payment order initiation. Calls the Payment Gateway to create, confirm, and capture payments. | Sends payment initiation requests (`POST /payment/create`, `confirm`, `capture`) to the Payment Security API. Authorization outcomes and settlement status flow back from the gateway to Leafy Bank — not the other way around. Card-lifecycle events (auth responses, chargebacks) originate from the card network / processor downstream of the gateway. |
+| **Leafy Bank — Open Finance Service (`:8003`)** | **AISP (Account Information Service Provider)** in PSD2 (Payment Services Directive 2) terms. Aggregates financial data from external institutions on behalf of the customer. | Reads customer transaction and card data from the Payment Security API using consent-scoped tokens (OAuth (Open Authorization) 2.0 / FAPI (Financial-grade API) flow, planned as a future iteration). This is the primary Open Finance integration point. |
+| **Agentic ThreatSight360** | Financial crime detection and AML (Anti-Money Laundering) / KYC (Know Your Customer) compliance. Runs a 6-agent LangGraph pipeline (Triage → Case Analyst → Trail Follower → SAR (Suspicious Activity Report) Author → Compliance QA) with human-in-the-loop checkpoints. | Calls the Payment Security API as a `level2_investigator` service account, reading QE-encrypted fields, updating fraud-case status, and writing audit events. It does not bypass RBAC or encryption — it operates through the same API surface as human investigators. |
+| **Payment Security (this demo)** | **Payment Gateway.** PCI DSS-scoped storage and access control. Owns Queryable Encryption, the two-DEK key hierarchy, RBAC enforcement, gateway orchestration, and the fraud-case lifecycle. | Receives payment requests from Leafy Bank upstream, routes to processor/acquirer downstream (simulated in v1–v3, implemented in v4), and exposes fraud investigation endpoints consumed by ThreatSight360. |
 
 ### Internal layers
 
@@ -67,7 +69,7 @@ The architecture is also designed to serve as the foundation for an **Open Finan
        |  HTTPS / REST
        v
   Backend | API (port 3001)  <---->  AWS KMS (CMK)
-  - JWT authentication  [extensible to OAuth 2.0 + consent tokens]
+  - JWT (JSON Web Token) authentication  [extensible to OAuth 2.0 + consent tokens]
   - RBAC middleware (role + escalation token)
   - QE MongoDB client (DEK-lookup / DEK-sensitive)
   - [future] consent-scope validator -> DEK grant per field set
@@ -82,13 +84,13 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 - The Payment Security service is the single source of truth for PCI DSS-scoped data. Leafy Bank and ThreatSight360 consume it; neither duplicates its storage or encryption logic.
 - The frontend never talks directly to the database.
 - The Backend API decrypts protected fields in its own process memory using keys fetched from AWS KMS at request time. No other system in the ecosystem can decrypt these fields.
-- Atlas stores binary ciphertext (BSON subtype 06) for all QE-protected fields. A MongoDB admin with full cluster access sees only opaque bytes.
+- Atlas stores binary ciphertext (BSON (Binary JSON) subtype 06) for all QE-protected fields. A MongoDB admin with full cluster access sees only opaque bytes.
 - TLS 1.3 protects all data in transit between the API and Atlas.
 - All callers, the Demo UI, Leafy Bank webhooks, and ThreatSight360 tool calls go through the same API endpoints and are subject to the same RBAC and DEK-access rules.
 
 ### Open Finance / Open Banking readiness
 
-Open Banking regulations (PSD2 in Europe, CDR in Australia, and emerging Open Finance frameworks globally) require three technical capabilities: a stable API boundary that third-party providers (TPPs) can call with scoped tokens, field-level access control tied to customer consent rather than internal roles, and an immutable audit trail of every TPP data access.
+Open Banking regulations (PSD2 in Europe, CDR (Consumer Data Right) in Australia, and emerging Open Finance frameworks globally) require three technical capabilities: a stable API boundary that third-party providers (TPPs) can call with scoped tokens, field-level access control tied to customer consent rather than internal roles, and an immutable audit trail of every TPP data access.
 
 This architecture addresses all three without requiring structural changes to the storage or encryption layer:
 
