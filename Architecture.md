@@ -38,8 +38,8 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 |  Authentication, business logic,    |                 |  Customer Master |
 |  Fastify, QE MongoDB client         |                 |  Key (CMK)       |
 +----------------+--------------------+                 +------------------+
-                | MongoDB Wire Protocol (TLS 1.3)
-                v
+                 | MongoDB Wire Protocol (TLS 1.3)
+                 v
 +-------------------------------------+
 |  MongoDB Atlas  (M10+)              |
 |  Stores only ciphertext for         |
