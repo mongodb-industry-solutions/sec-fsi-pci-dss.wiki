@@ -32,7 +32,7 @@ The application has three layers: a browser-based frontend, a backend API (Appli
                  |
                  v
 +-------------------------------------+                 +------------------+
-|  Payment Gateway | Backend | API    | <-------------> |    AWS KMS       |
+|  Payment Gateway | Backend | API    | <-------------> |  AWS KMS         |
 |  Authentication, business logic,    |                 |  Customer Master |
 |  Fastify, QE MongoDB client         |                 |  Key (CMK)       |
 +----------------+--------------------+                 +------------------+
