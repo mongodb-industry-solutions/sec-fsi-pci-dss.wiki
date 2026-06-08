@@ -20,19 +20,24 @@ This document describes the structure of the FSI (Financial Services Industry) P
 The application has three layers: a browser-based frontend, a backend API (Application Programming Interface), and a MongoDB Atlas database. AWS (Amazon Web Services) KMS (Key Management Service) sits outside the data path and holds the master encryption key.
 
 ```
-+-------------------------------------+
-|         Frontend | Demo UI          |
-|  Next.js / React.js  (port 3000)    |
-+----------------+--------------------+
-                 | HTTPS / REST
++-------------------------------------+     +-----------------------------+     +-----------------------------+
+|   Payment Gateway | Frontend        |     |       Leafy Bank            |     |  Agentic ThreatSight360     |
+|  Next.js / React.js  (port 3000)    |     |  Core banking platform      |     |  AI fraud-detection agent   |
+|                                     |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
++----------------+--------------------+     +-------------+---------------+     +-------------+---------------+
+                 | HTTPS / REST                           | REST / Webhooks                   | REST / Tool calls
+                 |                                        |                                   |
+                 |                                        |                                   |
+                 +----------------------------------------+-----------------------------------+
+                 |
                  v
-+-------------------------------------+       +------------------+
-|       Backend | API  (port 3001)    | <---> |    AWS KMS       |
-|  Authentication, business logic,    |       |  Customer Master |
-|  Fastify, QE MongoDB client         |       |  Key (CMK)       |
-+----------------+--------------------+       +------------------+
-                 | MongoDB Wire Protocol (TLS 1.3)
-                 v
++-------------------------------------+                +------------------+
+|    Backend | API  (port 3001)       | <------------> |    AWS KMS       |
+|  Authentication, business logic,    |                |  Customer Master |
+|  Fastify, QE MongoDB client         |                |  Key (CMK)       |
++----------------+--------------------+                +------------------+
+                | MongoDB Wire Protocol (TLS 1.3)
+                v
 +-------------------------------------+
 |      MongoDB Atlas  (M10+)          |
 |  Stores only ciphertext for         |
@@ -46,6 +51,8 @@ The application has three layers: a browser-based frontend, a backend API (Appli
 - The API decrypts protected fields in its own process memory, using keys fetched from AWS KMS at request time.
 - Atlas stores binary ciphertext for all QE (Queryable Encryption)-protected fields. A MongoDB employee or admin with full cluster access sees only opaque bytes for those fields.
 - TLS (Transport Layer Security) 1.3 protects all data in transit between the API and Atlas.
+- **Leafy Bank** is the core banking platform (card issuance, account management). It integrates with the Backend API via REST webhooks — for example, to push new card-issuance events or trigger fraud-case creation when a transaction is flagged by the network.
+- **Agentic ThreatSight360** is an autonomous AI fraud-detection agent. It calls the Backend API using the same REST endpoints (tool calls in its agentic loop), operating under a `level2_investigator` service credential. It can query QE-encrypted fields, open or update fraud cases, and write audit events — all subject to the same RBAC and encryption controls as a human investigator.
 
 ---
 
