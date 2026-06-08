@@ -15,7 +15,7 @@ This document describes the structure of the FSI (Financial Services Industry) P
 
 ---
 
-## 1. System Architecture 🏗️
+## 1. 🧱 System Architecture 
 
 This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is the **Payment Security service**: it owns PCI DSS-scoped storage and encryption, fraud-case lifecycle management, and the RBAC (Role-Based Access Control) controls that govern who can read which encrypted fields. It does not simulate or duplicate payment execution or fraud detection — those responsibilities belong to the two peer systems it integrates with.
 
@@ -107,7 +107,7 @@ This architecture addresses all three without requiring structural changes to th
 
 ---
 
-## 2. Data Architecture 🏦
+## 2. 🏦 Data Architecture 
 
 ### What is BIAN and why does it matter here
 
@@ -172,7 +172,7 @@ The `*Sensitive` collections enforce a hard access boundary: the Level 1 Analyst
 
 ---
 
-## 3. Sensitive Fields and Encryption by Collection 🔐
+## 3. 🔐 Sensitive Fields and Encryption by Collection 
 
 ### Legend
 
@@ -398,7 +398,7 @@ Customer Credit Rating manages the creditworthiness and compliance risk classifi
 
 ---
 
-## 4. Collection Relationships 🔗
+## 4. 🔗 Collection Relationships 
 
 ```mermaid
 erDiagram
@@ -483,7 +483,7 @@ erDiagram
 
 ---
 
-## 5. Encryption Architecture 🔑
+## 5. 🔑 Encryption Architecture 
 
 ### Key hierarchy
 
@@ -525,7 +525,7 @@ Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected f
 
 ---
 
-## 6. Role-Based Access Model 👤
+## 6. 🪪 Role-Based Access Model 
 
 | Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view HRPC profile | Can view audit log |
 |---|---|---|---|---|---|---|
