@@ -20,26 +20,26 @@ This document describes the structure of the FSI (Financial Services Industry) P
 The application has three layers: a browser-based frontend, a backend API (Application Programming Interface), and a MongoDB Atlas database. AWS (Amazon Web Services) KMS (Key Management Service) sits outside the data path and holds the master encryption key.
 
 ```
-+-------------------------------------+     +-----------------------------+     +-----------------------------+
-|   Payment Gateway | Frontend        |     |       Leafy Bank            |     |  Agentic ThreatSight360     |
-|  Next.js / React.js  (port 3000)    |     |  Core banking platform      |     |  AI fraud-detection agent   |
-|                                     |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
-+----------------+--------------------+     +-------------+---------------+     +-------------+---------------+
-                 | HTTPS / REST                           | REST / Webhooks                   | REST / Tool calls
-                 |                                        |                                   |
-                 |                                        |                                   |
-                 +----------------------------------------+-----------------------------------+
++--------------------------------------+     +-----------------------------+     +-----------------------------+
+|  Payment Gateway | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
+|  Next.js / React.js  (port 3000)     |     |  Core banking platform      |     |  AI fraud-detection agent   |
+|                                      |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
++----------------+---------------------+     +-------------+---------------+     +-------------+---------------+
+                 | HTTPS / REST                            | REST / Webhooks                   | REST / Tool calls
+                 |                                         |                                   |
+                 |                                         |                                   |
+                 +-----------------------------------------+-----------------------------------+
                  |
                  v
-+-------------------------------------+                +------------------+
-|    Backend | API  (port 3001)       | <------------> |    AWS KMS       |
-|  Authentication, business logic,    |                |  Customer Master |
-|  Fastify, QE MongoDB client         |                |  Key (CMK)       |
-+----------------+--------------------+                +------------------+
++-------------------------------------+                 +------------------+
+|  Payment Gateway | Backend | API    | <-------------> |    AWS KMS       |
+|  Authentication, business logic,    |                 |  Customer Master |
+|  Fastify, QE MongoDB client         |                 |  Key (CMK)       |
++----------------+--------------------+                 +------------------+
                 | MongoDB Wire Protocol (TLS 1.3)
                 v
 +-------------------------------------+
-|      MongoDB Atlas  (M10+)          |
+|  MongoDB Atlas  (M10+)              |
 |  Stores only ciphertext for         |
 |  protected fields. Atlas cannot     |
 |  decrypt without the CMK.           |
