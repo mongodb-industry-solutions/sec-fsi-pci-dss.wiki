@@ -84,6 +84,7 @@ This table maps every major payment gateway capability category against the demo
 | 28 | 🔄 **Webhook delivery (settlement events)** | 🔵 Designed in gateway module | v4 |
 | 29 | 🔑 **AWS KMS key management** | ✅ Implemented | v1 |
 | 30 | 🔒 **QE range queries (amount band search)** | 🔵 Model ready | v2 |
+| 31 | 🏷️ **Statement descriptor / transaction description** | ✅ Implemented (`cardTransactionDescription` + `cardTransactionNarrative`) | v1 |
 
 **Legend:**
 - ✅ Fully implemented and demonstrated in the current build
@@ -103,6 +104,8 @@ This table maps every major payment gateway capability category against the demo
 | Card number field: PAN never transmitted | ✅ | `paymentCardReference` is a `tok_<uuid>` surrogate. Full PAN is PROHIBITED by design |
 | CVV / PIN storage | ✅ Never stored | SAD (Sensitive Authentication Data) is never captured. PCI DSS Req 3.2 compliance |
 | `POST /api/v1/transactions`: creates transaction record | ✅ | Writes to `cardTransactionLog` (SD-254) with QE:equality on account reference |
+| Statement descriptor / transaction description | ✅ | `cardTransactionDescription` (max 22 chars, cardholder-visible) + `cardTransactionNarrative` (extended investigation context). BIAN SD-254 fields. Plaintext; not CHD |
+| Transaction type classification | ✅ | `cardTransactionType` enum: `purchase`, `cash_advance`, `balance_transfer`, `refund`, `fee`, `adjustment` |
 | Auto-creates fraud case on threshold breach | ✅ | Amount > `FRAUD_AMOUNT_THRESHOLD` or high-risk MCC triggers `fraudDiagnosisCase` creation |
 | Bank transfer initiation | ❌ | Not in scope. The demo is card-only |
 | eWallet initiation | ❌ | Not in scope |
