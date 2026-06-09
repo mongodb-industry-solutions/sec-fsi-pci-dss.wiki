@@ -2,7 +2,7 @@
 
 This page is for pre-sales engineers, FSI architects, and demo presenters who need to answer the question:
 
-> *"This looks like a payment gateway — but what does it actually do? And what would a production system add on top?"*
+> *"This looks like a payment gateway, but what does it actually do? And what would a production system add on top?"*
 
 The short answer: this demo is a **PCI DSS-aligned fraud investigation platform with a payment simulation layer**. It is not a full payment processing engine. That distinction matters when speaking to technical FSI prospects.
 
@@ -25,7 +25,7 @@ This demo is positioned as a **PCI DSS-aligned reference architecture**, not a p
 
 > *"How can we keep cardholder data fully encrypted and still run fraud investigations at operational speed?"*
 
-The answer is **MongoDB Queryable Encryption (QE) with AWS KMS**. Every other feature — the checkout UI, card tokenization, merchant metadata, and RBAC roles — exists to make that core story credible and explainable in a live demo.
+The answer is **MongoDB Queryable Encryption (QE) with AWS KMS**. Every other feature (the checkout UI, card tokenization, merchant metadata, and RBAC roles) exists to make that core story credible and explainable in a live demo.
 
 ### The system plays one role in the card payment chain
 
@@ -35,13 +35,13 @@ A standard card payment chain looks like this:
 Merchant backend  →  Payment Gateway  →  Processor  →  Acquirer  →  Card Network  →  Issuer
 ```
 
-This demo simulates the **Payment Gateway** position — the component that receives payment intents, stores cardholder data securely, routes authorization decisions, and feeds the fraud investigation workflow. It does not simulate the Processor, Acquirer, Card Network, or Issuer.
+This demo simulates the **Payment Gateway** position: the component that receives payment intents, stores cardholder data securely, routes authorization decisions, and feeds the fraud investigation workflow. It does not simulate the Processor, Acquirer, Card Network, or Issuer.
 
 ### Two modes, one backend
 
 | Mode | Who uses it | Auth required |
 |---|---|---|
-| **Simulator Mode** | AE/SE running a live demo | No login — presenter-controlled |
+| **Simulator Mode** | AE/SE running a live demo | No login (presenter-controlled) |
 | **Application Mode** | Technical evaluators, POC walkthroughs | JWT login, role-based routing |
 
 Both modes share the same MongoDB Atlas data, the same QE encryption, and the same API. The difference is the UX layer.
@@ -57,7 +57,7 @@ This table maps every major payment gateway capability category against the demo
 | 1 | 💳 **Card payments (single transaction)** | ✅ Implemented | v1 |
 | 2 | 🏦 **Bank transfers (ACH / SEPA / SWIFT)** | ❌ Out of scope | Not planned |
 | 3 | 📱 **eWallets (Apple Pay / Google Pay)** | ❌ Out of scope | Not planned |
-| 4 | 🔐 **Authentication — JWT, RBAC, role-based routing** | ✅ Implemented | v1 + v2 |
+| 4 | 🔐 **Authentication: JWT, RBAC, role-based routing** | ✅ Implemented | v1 + v2 |
 | 5 | 🛡️ **2FA / MFA (OTP, biometric)** | ❌ Not implemented | Not planned (production concern) |
 | 6 | 💰 **Fund verification (balance check)** | ❌ Not simulated | Not planned |
 | 7 | 🔁 **Recurring payments / mandates** | 🔵 Model ready, no logic | v4 |
@@ -68,8 +68,8 @@ This table maps every major payment gateway capability category against the demo
 | 12 | 🔑 **Card tokenization (PAN → token)** | ✅ Implemented (surrogate token) | v1 |
 | 13 | 🏪 **Token vault (network tokens per merchant)** | 🔵 SD-57 model defined | v4 |
 | 14 | 🚨 **Fraud detection (rule-based trigger)** | ✅ Implemented (amount + MCC rules) | v1 |
-| 15 | 🔍 **Fraud investigation — L1 search (QE equality)** | ✅ Implemented | v1 |
-| 16 | ⬆️ **Fraud escalation — L2 sensitive field reveal** | ✅ Implemented | v2 |
+| 15 | 🔍 **Fraud investigation: L1 search (QE equality)** | ✅ Implemented | v1 |
+| 16 | ⬆️ **Fraud escalation: L2 sensitive field reveal** | ✅ Implemented | v2 |
 | 17 | 📋 **Audit trail (per-case event log)** | ✅ Implemented | v2 |
 | 18 | ⚠️ **HRPC risk check (PEP, SIP, HNWI, sanctions)** | ✅ Implemented | v2 |
 | 19 | 🤖 **AI-assisted fraud pre-review** | 🔵 Model defined | v5 |
@@ -89,7 +89,7 @@ This table maps every major payment gateway capability category against the demo
 - ✅ Fully implemented and demonstrated in the current build
 - ⚠️ Partially present (field or status exists, no business logic or dedicated endpoint)
 - 🔵 Designed and modeled (TypeScript interfaces + BIAN SD defined), implementation scheduled
-- ❌ Out of scope — not in any planned iteration
+- ❌ Out of scope (not in any planned iteration)
 
 ---
 
@@ -100,9 +100,9 @@ This table maps every major payment gateway capability category against the demo
 | Capability | Status | Notes |
 |---|---|---|
 | 3-step card checkout UI | ✅ | Simulator + Application mode. Masks PAN on input; token generated client-side |
-| Card number field — PAN never transmitted | ✅ | `paymentCardReference` is a `tok_<uuid>` surrogate. Full PAN is PROHIBITED by design |
+| Card number field: PAN never transmitted | ✅ | `paymentCardReference` is a `tok_<uuid>` surrogate. Full PAN is PROHIBITED by design |
 | CVV / PIN storage | ✅ Never stored | SAD (Sensitive Authentication Data) is never captured. PCI DSS Req 3.2 compliance |
-| `POST /api/v1/transactions` — creates transaction record | ✅ | Writes to `cardTransactionLog` (SD-254) with QE:equality on account reference |
+| `POST /api/v1/transactions`: creates transaction record | ✅ | Writes to `cardTransactionLog` (SD-254) with QE:equality on account reference |
 | Auto-creates fraud case on threshold breach | ✅ | Amount > `FRAUD_AMOUNT_THRESHOLD` or high-risk MCC triggers `fraudDiagnosisCase` creation |
 | Bank transfer initiation | ❌ | Not in scope. The demo is card-only |
 | eWallet initiation | ❌ | Not in scope |
@@ -122,7 +122,7 @@ This is the **core demo capability**. Everything here maps directly to a MongoDB
 | Encrypted raw gateway payload (L2 only) | ✅ | QE:none inline on `rawGatewayPayload` | Req 7 |
 | Customer-controlled keys (AWS KMS CMK) | ✅ | AWS KMS integration | Req 3.6 |
 | Full PAN stored | ✅ NEVER | PROHIBITED by design. Masked display only | Req 3.5 |
-| QE range queries on transaction amount | 🔵 | QE:range on `cardTransactionAmount.amount` | — |
+| QE range queries on transaction amount | 🔵 | QE:range on `cardTransactionAmount.amount` | N/A |
 | Wire encryption | ✅ | TLS 1.3 on all Atlas connections | Req 4 |
 
 ### 3.3 Authorization and RBAC
@@ -145,14 +145,14 @@ A real payment gateway manages a full lifecycle: `initiated → confirmed → au
 |---|---|---|---|
 | Initiated | `pending` | `POST /transactions` | ✅ Creates record |
 | Authorized | `authorized` | `POST /transactions` response | ✅ Simulated |
-| Settled | `settled` | — | ⚠️ Status value only, no settlement endpoint |
-| Disputed | `disputed` | — | ⚠️ Status value only |
+| Settled | `settled` | (none) | ⚠️ Status value only, no settlement endpoint |
+| Disputed | `disputed` | (none) | ⚠️ Status value only |
 | Declined | `declined` | `POST /transactions` response | ✅ Simulated |
-| Captured (pre-auth → capture) | — | — | ❌ Not modeled. SD-64 Payment Order lifecycle covers this in v4 |
-| Refunded | — | — | ❌ No refund endpoint. v4 scope |
-| Voided | — | — | ❌ No void endpoint. v4 scope |
+| Captured (pre-auth → capture) | (none) | (none) | ❌ Not modeled. SD-64 Payment Order lifecycle covers this in v4 |
+| Refunded | (none) | (none) | ❌ No refund endpoint. v4 scope |
+| Voided | (none) | (none) | ❌ No void endpoint. v4 scope |
 
-The full lifecycle — `initiated → confirmed → authorized → captured → settled/refunded/voided` — is the responsibility of **SD-64 Payment Order** and **SD-65 Payment Execution**, both planned for v4.
+The full lifecycle (`initiated → confirmed → authorized → captured → settled/refunded/voided`) is the responsibility of **SD-64 Payment Order** and **SD-65 Payment Execution**, both planned for v4.
 
 ### 3.5 Fraud Investigation Workflow
 
@@ -161,16 +161,16 @@ This is the second core capability of the demo, and it is **fully implemented** 
 | Capability | Status | Notes |
 |---|---|---|
 | Auto-open fraud case on suspicious transaction | ✅ | `fraudDiagnosisCase` (SD-83) created automatically |
-| L1 search by encrypted email / phone / account ref | ✅ | QE equality query — server never sees plaintext |
+| L1 search by encrypted email / phone / account ref | ✅ | QE equality query; server never sees plaintext |
 | L1 search by card token (standard index) | ✅ | `paymentCardReference` plaintext index |
 | L1 escalation (`POST /fraud/:id/escalate`) | ✅ | Status → `escalated`; audit event written |
 | L2 escalation approval + token (`POST /fraud/:id/escalate/approve`) | ✅ | Issues `escalationToken` (UUID, 4h TTL) |
 | L2 sensitive field reveal (QE:none decrypt) | ✅ | L2 QE client auto-decrypts when escalation token valid |
-| HRPC risk check (PEP, SIP, HNWI, fraud history) | ✅ | `GET /fraud/hrpc/check?accountRef=<ref>` — `customerCreditRatingState` (SD-60) |
-| Per-case audit event log | ✅ | `fraudDiagnosisCaseEvents` — append-only, separate collection |
-| Global audit log (Security Auditor) | ✅ | `GET /fraud/audit-events` — all events, all cases |
+| HRPC risk check (PEP, SIP, HNWI, fraud history) | ✅ | `GET /fraud/hrpc/check?accountRef=<ref>`; queries `customerCreditRatingState` (SD-60) |
+| Per-case audit event log | ✅ | `fraudDiagnosisCaseEvents`: append-only, separate collection |
+| Global audit log (Security Auditor) | ✅ | `GET /fraud/audit-events`: all events, all cases |
 | Case resolution (cleared / confirmed fraud) | ✅ | `resolutionOutcome` field on case |
-| AI-assisted draft diagnosis | 🔵 | `agentDraftDiagnosis` field defined in model | v5 scope |
+| AI-assisted draft diagnosis | 🔵 | `agentDraftDiagnosis` field defined in model; v5 scope |
 | QE range queries on amount (analyst filter) | 🔵 | v2 scope |
 
 ### 3.6 Recurring Payments
@@ -209,7 +209,7 @@ Merchants exist in the demo as metadata on transactions (`cardTransactionMerchan
 
 | Capability | Status | Notes |
 |---|---|---|
-| Transaction list with filters (status, merchant, card token, email) | ✅ | `/demo/transactions` view — analyst-facing |
+| Transaction list with filters (status, merchant, card token, email) | ✅ | `/demo/transactions` view (analyst-facing) |
 | Transaction history (customer-facing) | ✅ | `/demo/payment/history` |
 | Fraud case dashboard (status, severity filters) | ✅ | `/demo/investigation` |
 | Global audit log viewer (Security Auditor) | ✅ | `/demo/audit` |
@@ -221,7 +221,7 @@ Merchants exist in the demo as metadata on transactions (`cardTransactionMerchan
 
 ## 4. What a Real Payment Gateway Adds
 
-A production payment gateway — such as Stripe, Adyen, or Braintree — covers a broader surface than any single demo can address. The table below maps the standard capabilities of a real gateway against the demo's scope, to help presenters frame the boundaries correctly.
+A production payment gateway such as Stripe, Adyen, or Braintree covers a broader surface than any single demo can address. The table below maps the standard capabilities of a real gateway against the demo's scope, to help presenters frame the boundaries correctly.
 
 | Domain | Real Gateway Capability | This Demo | Gap |
 |---|---|---|---|
@@ -243,12 +243,12 @@ This is the key message for FSI technical audiences:
 
 | Real gateway requirement | MongoDB capability | Demo moment |
 |---|---|---|
-| Search encrypted PII (email, phone) for fraud investigation | **Queryable Encryption equality** | L1 analyst finds the transaction by encrypted email — server never decrypts |
+| Search encrypted PII (email, phone) for fraud investigation | **Queryable Encryption equality** | L1 analyst finds the transaction by encrypted email; server never decrypts |
 | Protect raw gateway payload and processor metadata from insider access | **QE:none (non-searchable encryption)** | Raw Gateway Payload visible only after L2 escalation approval |
-| Customer controls their own encryption keys | **AWS KMS CMK integration** | Open AWS console — MongoDB has zero key access |
+| Customer controls their own encryption keys | **AWS KMS CMK integration** | Open AWS console; MongoDB has zero key access |
 | Role-based field visibility for fraud teams | **DEK-per-access-tier + RBAC** | L1 sees masked fields; L2 sees full record; same document in Atlas |
 | Immutable audit trail for every sensitive field access | **Separate `fraudDiagnosisCaseEvents` collection** | Security Auditor reviews full access history |
-| Flexible BIAN-aligned data model for core banking integration | **MongoDB document model** | BIAN field names throughout — credible to FSI architects |
+| Flexible BIAN-aligned data model for core banking integration | **MongoDB document model** | BIAN field names throughout, credible to FSI architects |
 
 ---
 
@@ -280,23 +280,23 @@ BIAN (Banking Industry Architecture Network) provides the standard vocabulary fo
 
 ### When a prospect asks: "Does this do real payment processing?"
 
-> "No — and intentionally so. This demo shows the **data security and fraud investigation layer** of a payment gateway: the part that determines whether a bank can be PCI DSS compliant while still running fraud investigations at speed. The payment simulation is realistic enough to tell that story, but we're not emulating a card network or processor. What we're showing is how MongoDB handles the *most sensitive* part of that chain: storing, protecting, and querying cardholder data."
+> "No, and intentionally so. This demo shows the **data security and fraud investigation layer** of a payment gateway: the part that determines whether a bank can be PCI DSS compliant while still running fraud investigations at speed. The payment simulation is realistic enough to tell that story, but we're not emulating a card network or processor. What we're showing is how MongoDB handles the *most sensitive* part of that chain: storing, protecting, and querying cardholder data."
 
 ### When a prospect asks: "What's missing compared to a production system?"
 
-> "A production system adds real authorization against a card network, multi-currency conversion, full refund and chargeback workflows, 3D Secure authentication, and a settlement engine. Those are solvable with standard integration patterns. What MongoDB uniquely solves — and what this demo shows — is the part that *every* payment system struggles with: how do you keep CHD fully encrypted and still let fraud analysts search it in real time? That's the MongoDB story."
+> "A production system adds real authorization against a card network, multi-currency conversion, full refund and chargeback workflows, 3D Secure authentication, and a settlement engine. Those are solvable with standard integration patterns. What MongoDB uniquely solves (and what this demo shows) is the part that *every* payment system struggles with: how do you keep CHD fully encrypted and still let fraud analysts search it in real time? That's the MongoDB story."
 
 ### When a prospect asks: "What about recurring payments or mandates?"
 
-> "The data model is already there — `paymentCardMandateStatus`, `paymentCardConsentDateTime`, and the `tokenVault` collection for network tokens are all defined and modeled in BIAN. The business logic is roadmap v4. For a POC you could wire up the mandate flow in a sprint using the existing schema."
+> "The data model is already there: `paymentCardMandateStatus`, `paymentCardConsentDateTime`, and the `tokenVault` collection for network tokens are all defined and modeled in BIAN. The business logic is roadmap v4. For a POC you could wire up the mandate flow in a sprint using the existing schema."
 
 ### When a prospect asks: "How does this scale to real transaction volumes?"
 
-> "The demo runs on an M10 cluster for cost efficiency. The architecture — QE auto-encryption with `crypt_shared`, separate DEK pools per access tier, application-side joins to avoid `$lookup` across QE collections — is designed for production scale. MongoDB Atlas M30+ with horizontal sharding handles the write throughput of a mid-size card issuer. We have performance benchmarks from existing FSI customers if you want specifics."
+> "The demo runs on an M10 cluster for cost efficiency. The architecture (QE auto-encryption with `crypt_shared`, separate DEK pools per access tier, application-side joins to avoid `$lookup` across QE collections) is designed for production scale. MongoDB Atlas M30+ with horizontal sharding handles the write throughput of a mid-size card issuer. We have performance benchmarks from existing FSI customers if you want specifics."
 
 ### When a CISO asks: "Who holds the encryption keys?"
 
-> "You do. The AWS Customer Master Key (CMK) lives in your AWS account. MongoDB never has access to it. Even MongoDB support cannot read your cardholder data. That's the architectural guarantee this demo shows live — we open the AWS KMS console and prove it."
+> "You do. The AWS Customer Master Key (CMK) lives in your AWS account. MongoDB never has access to it. Even MongoDB support cannot read your cardholder data. That's the architectural guarantee this demo shows live; we open the AWS KMS console and prove it."
 
 ---
 
