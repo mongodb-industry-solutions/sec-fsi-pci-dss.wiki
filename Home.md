@@ -1,6 +1,6 @@
-# 🏦 FSI PCI DSS Payment Security Demo
+# 🏦 FSI Payment Gateway Demo: PCI DSS with MongoDB Queryable Encryption
 
-> A MongoDB IST demo that shows how a digital bank or card issuer can run a complete card payment lifecycle: from checkout to fraud investigation: while keeping sensitive cardholder data encrypted end-to-end.
+> A MongoDB IST demo that shows how a digital bank or card issuer can operate a Payment Gateway while keeping cardholder data encrypted end-to-end using MongoDB Queryable Encryption (QE) and AWS KMS, from checkout through fraud investigation.
 
 **Core message:** *🔐 Encrypt everything. 🔍 Query anything. 🔑 Keys are yours.*
 
@@ -14,15 +14,17 @@ This answers the most common FSI prospect question:
 
 > *"How can we keep payment data fully encrypted and still run fraud investigations at speed?"*
 
+---
+
 ## 🗺️ Roadmap
 
 | Version | Theme | Status | Key Features |
 |---|---|---|---|
 | 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
-| 🔵 **v2** | Investigation & Control | Development | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
-| 🟠 **v3** | Agentic | Planned | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
-| 🟣 **v4** | Advanced Capabilities | Planned | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
-| 🔴 **v5** | Payment Gateway + Modular Architecture | Prototype | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
+| 🔵 **v2** | Investigation & Control | In Development | RBAC, escalation workflow, audit trail, HRPC check, profile management |
+| 🟠 **v3** | Integration-ready API Surface | Planned | Recurring payments, webhook events, stable OpenAPI contracts, performance visualization, Leafy Bank scaffold |
+| 🟣 **v4** | Payment Gateway + Integration Refinement | Planned | Modular backend (BIAN SD modules), gateway API, merchant as first-class actor, full payment order lifecycle |
+| 🔴 **v5** | Agentic Integration | Planned | AI agent (Magenta / ThreatSight360) for automated fraud pre-review; draft diagnosis with Accept / Override |
 
 See [Scope](Scope.md) for a detailed breakdown of what each iteration implements, what is out of scope, and how this compares to a real payment gateway. For the complete FR, NFR, and acceptance criteria per iteration, see [docs/roadmap.md](docs/roadmap.md).
 
@@ -34,10 +36,10 @@ See [Scope](Scope.md) for a detailed breakdown of what each iteration implements
 |---|---|
 | 🔐 **Queryable Encryption (equality)** | Search encrypted email, phone, and account reference (PII fields) without server-side decryption |
 | 🔒 **Queryable Encryption (none mode)** | Protect address and government ID; revealed only after L2 escalation approval |
- 🔑 **AWS KMS integration** | Customer-controlled master key (CMK); MongoDB has zero access |
+| 🔑 **AWS KMS integration** | Customer-controlled master key (CMK); MongoDB has zero access |
 | 👤 **RBAC** | Four roles: Customer, L1 Analyst, L2 Investigator, Security Auditor with field-level enforcement |
-| 📢 **Escalation workflow (FR-v2-11)** | L1 escalates a case; L2 approves and receives a short-lived escalation token to reveal QE:none fields |
-| 🔍 **Audit trail (FR-v2-14)** | Append-only `fraudDiagnosisCaseEvents` collection; every field access is logged |
+| 📢 **Escalation workflow** | L1 escalates a case; L2 approves and receives a short-lived escalation token to reveal QE:none fields |
+| 🔍 **Audit trail** | Append-only `fraudDiagnosisCaseEvents` collection; every field access is logged |
 | ⚠️ **HRPC risk check** | Lookup of High-Risk Person and Counterparty categories (PEP, SIP, HNWI, fraud history, etc.) against `customerCreditRating` (BIAN SD-60) |
 | 📋 **Atlas Audit Log** | Per-field access trail in the investigation workflow (v2) |
 | 🌐 **TLS 1.3** | All Atlas connections encrypted in transit by default |
@@ -75,7 +77,6 @@ See [Scope](Scope.md) for a detailed breakdown of what each iteration implements
 
 ## 🚀 Quick Start
 
-
 To begin the process of testing, installation, and execution, please follow the instructions in [the installation guide](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/installation).
 
 Once running, verify the stack:
@@ -108,7 +109,9 @@ The data model follows **BIAN Service Domain** naming conventions. Collections a
 
 | Collection | BIAN Service Domain | QE Protection | Module |
 |---|---|---|---|
-| `partyAuthenticationAssessment` | Party Authentication (SD-16) | equality: user email | `identity` |
+| `party` | Party Data Management (SD-13) | equality: email, phone | `customer` |
+| `customerAuthenticationAssessment` | Customer Authentication (SD-91) | equality: login email | `identity` |
+| `partyAuthenticationAssessment` | Party Authentication (SD-16) | plaintext: identity events | `identity` |
 | `authenticationDomain` | Party Authentication (SD-16) | plaintext: provider config | `identity` |
 | `customerAgreementProcedure` | Customer Agreement (SD-53) | equality: account reference; none (inline): address, government ID, risk notes | `customer` |
 | `paymentCardManagement` | Payment Card (SD-88) | none: expiry date; card token is plaintext | `customer` |
@@ -116,9 +119,9 @@ The data model follows **BIAN Service Domain** naming conventions. Collections a
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | plaintext: operational metadata only | `fraud` |
 | `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | plaintext: append-only audit log | `fraud` |
 | `customerCreditRatingState` | Customer Credit Rating (SD-60) | plaintext: HRPC risk classification flags | `fraud` |
-| `merchantAgreement` *(v5)* | Merchant Relations (SD-89) | none: API key hash | `gateway` |
-| `paymentOrder` *(v5)* | Payment Order (SD-64) | plaintext + TTL index | `gateway` |
-| `tokenVault` *(v5)* | Card Etoken (SD-57) | none: network token | `gateway` |
+| `merchantAgreement` *(v4)* | Merchant Relations (SD-89) | none: API key hash | `gateway` |
+| `paymentOrder` *(v4)* | Payment Order (SD-64) | plaintext + TTL index | `gateway` |
+| `tokenVault` *(v4)* | Card Etoken (SD-57) | none: network token | `gateway` |
 
 **Two DEKs (Data Encryption Keys):**
 - **DEK-lookup**: protects QE:equality fields (searchable encrypted PII) accessible to all authenticated analyst roles.
@@ -178,7 +181,6 @@ The demo runs in two modes accessible from the home screen:
 
 **Simulator Mode**: Story-driven walkthrough (no login required). Shows all perspectives in one session.
 
-
 ---
 
 ## 📚 Documentation
@@ -192,6 +194,7 @@ The demo runs in two modes accessible from the home screen:
 | 🛠️ [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) | BIAN TypeScript interfaces, QE `encryptedFieldsMaps`, API contracts, index strategy |
 | 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions (BIAN module map §3.8), implementation phases P1–P26, ADRs |
 | 🗂️ [Architecture Overview](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/architecture) | Data model, PII fields, encryption design, collection relationships, and role model |
+| 🎯 [Payment Gateway Scope](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Scope) | What this demo implements vs. a real payment gateway, mapped to roadmap iterations |
 | ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
 | 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
 
