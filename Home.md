@@ -187,7 +187,7 @@ The demo runs in two modes accessible from the home screen:
 | Version | Theme | Status | Key Features |
 |---|---|---|---|
 | 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
-| 🔵 **v2** | Investigation & Control | Complete (current) | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
+| 🔵 **v2** | Investigation & Control | Development | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
 | 🟠 **v3** | Agentic | Planned | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
 | 🟣 **v4** | Advanced Capabilities | Planned | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
 | 🔴 **v5** | Payment Gateway + Modular Architecture | Prototype | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
