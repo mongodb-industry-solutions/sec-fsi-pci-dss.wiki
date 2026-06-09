@@ -14,6 +14,18 @@ This answers the most common FSI prospect question:
 
 > *"How can we keep payment data fully encrypted and still run fraud investigations at speed?"*
 
+## 🗺️ Roadmap
+
+| Version | Theme | Status | Key Features |
+|---|---|---|---|
+| 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
+| 🔵 **v2** | Investigation & Control | Development | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
+| 🟠 **v3** | Agentic | Planned | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
+| 🟣 **v4** | Advanced Capabilities | Planned | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
+| 🔴 **v5** | Payment Gateway + Modular Architecture | Prototype | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
+
+See [Scope](Scope.md) for a detailed breakdown of what each iteration implements, what is out of scope, and how this compares to a real payment gateway. For the complete FR, NFR, and acceptance criteria per iteration, see [docs/roadmap.md](docs/roadmap.md).
+
 ---
 
 ## ⚡ Key MongoDB Capabilities Demonstrated
@@ -29,22 +41,6 @@ This answers the most common FSI prospect question:
 | ⚠️ **HRPC risk check** | Lookup of High-Risk Person and Counterparty categories (PEP, SIP, HNWI, fraud history, etc.) against `customerCreditRating` (BIAN SD-60) |
 | 📋 **Atlas Audit Log** | Per-field access trail in the investigation workflow (v2) |
 | 🌐 **TLS 1.3** | All Atlas connections encrypted in transit by default |
-
----
-
-## 📚 Documentation
-
-| Document | Description |
-|---|---|
-| 📖 [Project Wiki](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki) | Installation guide, API reference, Q&A, and resources for non-engineering readers |
-| 🔌 [API Reference](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/API-Reference) | Complete REST API: all modules, endpoints, request/response shapes, PCI constraints |
-| 📋 [PRD](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/PRD.md) | What and why: audience, storyline, BIAN data model, QE design overview |
-| 🗺️ [Roadmap](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/roadmap.md) | FR and NFR per iteration (v1–v5) with acceptance criteria and Definition of Done |
-| 🛠️ [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) | BIAN TypeScript interfaces, QE `encryptedFieldsMaps`, API contracts, index strategy |
-| 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions (BIAN module map §3.8), implementation phases P1–P26, ADRs |
-| 🗂️ [Architecture Overview](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/architecture) | Data model, PII fields, encryption design, collection relationships, and role model |
-| ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
-| 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
 
 ---
 
@@ -182,17 +178,22 @@ The demo runs in two modes accessible from the home screen:
 
 **Simulator Mode**: Story-driven walkthrough (no login required). Shows all perspectives in one session.
 
-## 🗺️ Roadmap
 
-| Version | Theme | Status | Key Features |
-|---|---|---|---|
-| 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
-| 🔵 **v2** | Investigation & Control | Development | RBAC, escalation workflow (FR-v2-11), audit trail (FR-v2-14), HRPC check, profile management |
-| 🟠 **v3** | Agentic | Planned | AI agent (Magenta) for automated fraud pre-review; draft diagnosis with Accept / Override |
-| 🟣 **v4** | Advanced Capabilities | Planned | Save card / recurring payment, range queries, performance visualization, Leafy Bank scaffold |
-| 🔴 **v5** | Payment Gateway + Modular Architecture | Prototype | Modular backend (BIAN SD modules), gateway API (SD-89+SD-64+SD-65+SD-57), merchant as first-class actor |
+---
 
-See [docs/roadmap.md](docs/roadmap.md) for the complete FR, NFR, and acceptance criteria per iteration.
+## 📚 Documentation
+
+| Document | Description |
+|---|---|
+| 📖 [Project Wiki](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki) | Installation guide, API reference, Q&A, and resources for non-engineering readers |
+| 🔌 [API Reference](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/API-Reference) | Complete REST API: all modules, endpoints, request/response shapes, PCI constraints |
+| 📋 [PRD](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/PRD.md) | What and why: audience, storyline, BIAN data model, QE design overview |
+| 🗺️ [Roadmap](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/roadmap.md) | FR and NFR per iteration (v1–v5) with acceptance criteria and Definition of Done |
+| 🛠️ [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) | BIAN TypeScript interfaces, QE `encryptedFieldsMaps`, API contracts, index strategy |
+| 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions (BIAN module map §3.8), implementation phases P1–P26, ADRs |
+| 🗂️ [Architecture Overview](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/architecture) | Data model, PII fields, encryption design, collection relationships, and role model |
+| ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
+| 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
 
 ---
 
