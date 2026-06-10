@@ -131,6 +131,7 @@ Each MongoDB collection is named after a BIAN Service Domain, making it unambigu
 | Fraud Diagnosis | SD-83 | `fraudDiagnosisCase` | No |
 | Customer Credit Rating | SD-60 | `customerCreditRatingState` | No |
 | Customer Authentication | SD-91 | `customerAuthenticationAssessment` | Yes (email) |
+| Merchant Agreement | SD-89 | `merchantAgreementProcedure` | No |
 | Information Provider Operations | SD-36 | `consentAgreement` | No (v3 stub) |
 | Information Provider Operations | SD-36 | `consentAccessLog` | No (v3 stub) |
 
@@ -169,6 +170,7 @@ A customer's authorisation to charge a card for future payments is a behavioral 
 | `fraudDiagnosisCase` | Fraud Diagnosis (SD-83) | Fraud investigation cases with embedded transaction snapshot | No (operational data only) |
 | `fraudDiagnosisCaseEvents` | Fraud Diagnosis (SD-83) | Append-only audit trail events per case (separated from case document) | No |
 | `customerCreditRatingState` | Customer Credit Rating (SD-60) | HRPC risk classification flags per customer account reference | No (compliance metadata, no PII or CHD) |
+| `merchantAgreementProcedure` | Merchant Agreement (SD-89) | Merchant onboarding contract, KYB check (BQ:Step), and agreement lifecycle | No |
 | `consentAgreement` | Information Provider Operations (SD-36) | Open Banking consent grants (v3 stub, OAuth 2.0 / FAPI in v4) | No |
 | `consentAccessLog` | Information Provider Operations (SD-36) | Append-only TPP field access log (PCI DSS Req 10 + PSD2) | No |
 
@@ -238,7 +240,7 @@ ControlRecord: customerAuthentication
 | `partyInstanceReference` | FK | Plaintext | Yes (index) | Links to `party` (SD-13) |
 | `customerAuthenticationEmailAddress` | PII | QE:equality | Yes | Login lookup; never stored plaintext in Atlas |
 | `customerAuthenticationCredentialHash` | Security credential | bcrypt hash | No | 12-round bcrypt; plaintext never persisted |
-| `customerAuthenticationUserRole` | Operational | Plaintext | Yes (index) | `customer`, `level1_analyst`, `level2_investigator`, `security_auditor` |
+| `customerAuthenticationUserRole` | Operational | Plaintext | Yes (index) | `customer`, `level1_analyst`, `level2_investigator`, `security_auditor`, `merchant_officer` |
 | `customerAuthenticationUserName` | Display | Plaintext | No | Denormalized from party for JWT `name` claim |
 | `customerAuthenticationLoginDomain` | Operational | Plaintext | No | `local` or `msentra` (v2) |
 | `customerAuthenticationAccountStatus` | Operational | Plaintext | No | `active`, `suspended` |
@@ -311,6 +313,19 @@ The following high-sensitivity fields are stored **inline** in `customerAgreemen
 | `customerAgreementResidentialAddress` | PII (high) | QE:none | No | Full address object: street, city, postal code, country |
 | `governmentIdentificationReference` | PII (high) | QE:none | No | National ID or passport reference |
 | `customerAgreementRiskNotes` | Internal sensitive | QE:none | No | Analyst notes; never exposed to Level 1 |
+
+**BQ:Step sub-document — KYC Check (ch-06, schemaVersion 3):**
+
+BIAN SD-53 allows BQ:Step (Behavior Qualifier: Step) sub-documents to record discrete procedural outcomes within the agreement lifecycle. The KYC Check is one such step: it records the outcome and reference of the identity verification performed during onboarding. All fields carry the `customerAgreementKycCheck` prefix to comply with the BIAN BQ naming convention.
+
+| Field | Classification | Mode | Notes |
+|---|---|---|---|
+| `customerAgreementKycCheck.customerAgreementKycCheckStatus` | Compliance | Plaintext | `initiated`, `verified`, `rejected`, `expired` (BIAN status vocabulary) |
+| `customerAgreementKycCheck.customerAgreementKycCheckCompletedDate` | Compliance | Plaintext | ISO 8601 date of verification completion |
+| `customerAgreementKycCheck.customerAgreementKycCheckReference` | Compliance | Plaintext | External verification service reference ID |
+| `customerAgreementKycCheck.customerAgreementKycCheckNotes` | Internal | Plaintext | Optional compliance notes |
+
+**PCI DSS alignment:** Req 8.1 (identity verification prior to account access) and Req 12.8.3 (third-party verification documentation).
 
 ---
 
@@ -508,6 +523,50 @@ Append-only log of every TPP field access made under a consent grant. Follows th
 
 ---
 
+### merchantAgreementProcedure
+
+**BIAN origin:** Merchant Agreement (SD-89)
+
+Merchant Agreement manages the lifecycle of agreements between the bank (as acquirer) and merchants who accept card payments. In BIAN, SD-89 is the acquiring-side counterpart to SD-53 (Customer Agreement). Each merchant onboarding flow creates a `merchantAgreementProcedure` record that goes through KYB (Know Your Business) review before activation.
+
+**Why this collection is needed:** PCI DSS Req 12.8 requires documented agreements with all service providers and merchants that can affect card data security. The `merchantAgreementProcedure` collection is the canonical record of that agreement — reviewed by a `merchant_officer` before any merchant can process payments.
+
+**KYB Check as BQ:Step:** The KYB outcome is stored as a `merchantAgreementKybCheck` BQ:Step sub-document within the agreement, following the same pattern as `customerAgreementKycCheck` in SD-53. See ADR-009 in `docs/engineering-proposal.md`.
+
+**Base fields:**
+
+| Field | Classification | Mode | Searchable | Notes |
+|---|---|---|---|---|
+| `merchantAgreementInstanceReference` | PK | Plaintext | Yes (unique index) | UUID |
+| `partyInstanceReference` | FK | Plaintext | Yes (index) | Links to `party` (SD-13); merchant as a party |
+| `merchantAgreementStatus` | Operational | Plaintext | Yes (index) | `initiated`, `under_review`, `agreed`, `active`, `amended`, `suspended`, `rejected`, `closed` |
+| `merchantAgreementName` | Operational | Plaintext | No | Business name of the merchant |
+| `merchantAgreementLegalEntityReference` | Compliance | Plaintext | No | Tax ID / Company registration reference |
+| `merchantAgreementMerchantCategoryCode` | Operational | Plaintext | No | MCC code (ISO 18245); used for fraud risk tier |
+| `merchantAgreementCountry` | Operational | Plaintext | No | ISO 3166-1 alpha-2 country code |
+| `merchantAgreementInitiatedDateTime` | Operational | Plaintext | No | ISO 8601 timestamp of application submission |
+| `merchantReviewedDateTime` | Operational | Plaintext | No | ISO 8601 timestamp of officer review |
+| `merchantReviewNote` | Operational | Plaintext | No | Optional note written by the reviewing officer |
+| `merchantAgreementReviewedByReference` | FK | Plaintext | No | FK to `customerAuthenticationAssessment` of the reviewing `merchant_officer` |
+| `bianServiceDomain` | Operational | Plaintext | No | Always `'Merchant Agreement'` |
+| `bianControlRecordType` | Operational | Plaintext | No | Always `'MerchantAgreementControlRecord'` |
+| `schemaVersion` | Operational | Plaintext | No | Schema Versioning Pattern; current: `2` |
+
+**BQ:Step sub-document — KYB Check (ch-06, schemaVersion 2):**
+
+BIAN BQ:Step documents the KYB verification step within the merchant agreement lifecycle. All fields carry the `merchantAgreementKybCheck` prefix to comply with the BIAN BQ naming convention.
+
+| Field | Classification | Mode | Notes |
+|---|---|---|---|
+| `merchantAgreementKybCheck.merchantAgreementKybCheckStatus` | Compliance | Plaintext | `initiated`, `verified`, `rejected`, `expired` (BIAN status vocabulary) |
+| `merchantAgreementKybCheck.merchantAgreementKybCheckCompletedDate` | Compliance | Plaintext | ISO 8601 date of KYB verification completion |
+| `merchantAgreementKybCheck.merchantAgreementKybCheckReference` | Compliance | Plaintext | External verification service reference ID |
+| `merchantAgreementKybCheck.merchantAgreementKybCheckNotes` | Internal | Plaintext | Optional compliance notes |
+
+**PCI DSS alignment:** Req 12.8.2 (written agreements with third parties), Req 12.8.3 (due diligence before engagement), Req 12.8.5 (monitoring and periodic review).
+
+---
+
 ## 4. 🔗 Collection Relationships 
 
 ```mermaid
@@ -602,10 +661,20 @@ erDiagram
         string accessorIdentifier
         array accessedScopes
     }
+    merchantAgreementProcedure {
+        string merchantAgreementInstanceReference PK
+        string partyInstanceReference FK
+        string merchantAgreementStatus
+        string merchantAgreementName
+        string merchantAgreementLegalEntityReference
+        string merchantAgreementMerchantCategoryCode
+        object merchantAgreementKybCheck "BQ:Step"
+    }
 
     party ||--o{ customerAuthenticationAssessment : "authenticates as"
     party ||--o{ partyAuthenticationAssessment : "identity verified via"
     party ||--o{ customerAgreementProcedure : "party of"
+    party ||--o{ merchantAgreementProcedure : "merchant party"
     partyAuthenticationAssessment }o--|| authenticationDomain : "uses domain"
     customerAuthenticationAssessment }o--|| authenticationDomain : "uses domain"
     customerAgreementProcedure ||--o{ paymentCardManagement : "owns"
@@ -615,6 +684,7 @@ erDiagram
     fraudDiagnosisCase ||--o{ fraudDiagnosisCaseEvents : "audit trail"
     customerAuthenticationAssessment ||--o{ fraudDiagnosisCase : "assigned as analyst or investigator"
     customerAuthenticationAssessment ||--o{ fraudDiagnosisCaseEvents : "performed action"
+    customerAuthenticationAssessment ||--o{ merchantAgreementProcedure : "reviewed by officer"
     customerAgreementProcedure ||--o| customerCreditRatingState : "HRPC risk profile"
     party ||--o{ consentAgreement : "grants consent"
     customerAgreementProcedure ||--o{ consentAgreement : "consent scope"
@@ -630,6 +700,7 @@ erDiagram
 - `customerCreditRatingState` links via `customerAgreementReference` (the QE:equality field), not the UUID, because HRPC lookups happen by account reference during investigation search.
 - `partyAuthenticationAssessment` and `authenticationDomain` are SD-16 collections: the former records identity verification events per party, the latter holds the enabled login domain configurations.
 - `customerAuthenticationAssessment` links to `fraudDiagnosisCase` via two separate FK fields (`fraudDiagnosisAnalystInstanceReference`, `fraudDiagnosisInvestigatorInstanceReference`); the single relationship line represents both.
+- `merchantAgreementProcedure` (SD-89) links to `party` for the merchant entity and to `customerAuthenticationAssessment` for the reviewing `merchant_officer`. It carries a `merchantAgreementKybCheck` BQ:Step sub-document for the KYB outcome.
 - `consentAgreement` and `consentAccessLog` are v3 stubs for the Open Banking / Open Finance extension (SD-36).
 
 ---
@@ -681,12 +752,13 @@ Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected f
 
 ## 6. 🪪 Role-Based Access Model 
 
-| Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view HRPC profile | Can view audit log |
-|---|---|---|---|---|---|---|
-| `customer` | Own records only | No | No | No | No | No |
-| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Summary flags only | Current case only |
-| `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full |
-| `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases |
+| Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view HRPC profile | Can view audit log | Merchant-specific |
+|---|---|---|---|---|---|---|---|
+| `customer` | Own records only | No | No | No | No | No | Can apply for merchant account |
+| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Summary flags only | Current case only | Can view merchant list |
+| `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full | Can view merchant list |
+| `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases | Read-only merchant list |
+| `merchant_officer` | No | No | No | No | No | No | Reviews and approves/rejects merchant applications (KYB review); `PATCH /merchants/:id/review` |
 
 The role is encoded in the JWT (JSON Web Token) issued at login. The API middleware enforces it server-side. The frontend cannot grant itself a higher role.
 
