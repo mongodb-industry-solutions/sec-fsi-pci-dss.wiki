@@ -93,11 +93,11 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 
 | Email | Role | Customer Agreement |
 |---|---|---|
-| `luis.fernandez@leafybank.demo` | `customer` | ACC-LF-20240115 |
-| `julia.santos@leafybank.demo` | `customer` | ACC-JS-20231201 |
-| `sarah.chen@leafybank.demo` | `level1_analyst` | n/a |
-| `michael.obi@leafybank.demo` | `level2_investigator` | n/a |
-| `admin@leafybank.demo` | `security_auditor` | n/a |
+| `luis.fernandez@back.es` | `customer` | ACC-LF-20240115 |
+| `julia.santos@back.es` | `customer` | ACC-JS-20231201 |
+| `sarah.chen@back.es` | `level1_analyst` | n/a |
+| `michael.obi@back.es` | `level2_investigator` | n/a |
+| `diego.sans@back.es` | `security_auditor` | n/a |
 
 ---
 
