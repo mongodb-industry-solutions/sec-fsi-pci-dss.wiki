@@ -1,4 +1,4 @@
-# 🏦 FSI Payment Gateway Demo: PCI DSS with MongoDB Queryable Encryption
+# 🏦 FSI PSP Demo: PCI DSS with MongoDB Queryable Encryption
 
 > A MongoDB IST demo that shows how a digital bank or card issuer can operate a Payment Gateway while keeping cardholder data encrypted end-to-end using MongoDB Queryable Encryption (QE) and AWS KMS, from checkout through fraud investigation.
 
@@ -194,6 +194,7 @@ The demo runs in two modes accessible from the home screen:
 | 🛠️ [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) | BIAN TypeScript interfaces, QE `encryptedFieldsMaps`, API contracts, index strategy |
 | 🏗️ [Engineering Proposal](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/engineering-proposal.md) | Architecture decisions (BIAN module map §3.8), implementation phases P1–P26, ADRs |
 | 🗂️ [Architecture Overview](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/architecture) | Data model, PII fields, encryption design, collection relationships, and role model |
+| 🔐 [Encryption](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Encryption) | Queryable Encryption field config, DEKs, master key (CMK) management, CHD envelope, key lifecycle |
 | 🎯 [Payment Gateway Scope](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Scope) | What this demo implements vs. a real payment gateway, mapped to roadmap iterations |
 | ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
 | 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
