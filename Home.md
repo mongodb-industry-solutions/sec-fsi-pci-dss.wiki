@@ -1,8 +1,11 @@
-# 🏦 FSI PSP Demo: PCI DSS with MongoDB Queryable Encryption
+# 🏦 Leafy Pay: FSI PSP + PCI DSS + MongoDB
 
-> A MongoDB IST demo that shows how a digital bank or card issuer can operate a Payment Gateway while keeping cardholder data encrypted end-to-end using MongoDB Queryable Encryption (QE) and AWS KMS, from checkout through fraud investigation.
+![](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/frontend/public/app-logo.png)
+
+> A Payment Service Provider (PSP) solution: a PCI DSS-aligned platform used by digital banks or card issuers to authorize card payments, detect fraud, and investigate cases. It runs the full payment lifecycle on MongoDB Atlas, from checkout and authorization, through automated transaction scoring, to multi-tier analyst investigation and resolution.
 
 **Core message:** *🔐 Encrypt everything. 🔍 Query anything. 🔑 Keys are yours.*
+
 
 ---
 

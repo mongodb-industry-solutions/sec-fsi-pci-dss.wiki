@@ -25,7 +25,7 @@ Open `.env` and set at minimum:
 | `MONGODB_URI` | Yes | Atlas connection string (`mongodb+srv://...`) |
 | `MONGODB_DB_NAME` | Yes | e.g. `pci_dss_demo` |
 | `KMS_PROVIDER` | Yes | `aws` (default) or `local` (offline dev) |
-| `LOCAL_MASTER_KEY_BASE64` | When `KMS_PROVIDER=local` | Generate: `node -e "require('crypto').randomBytes(96).toString('base64')"` |
+| `KMS_LOCAL_MASTER_KEY` | When `KMS_PROVIDER=local` | Generate: `node -e "require('crypto').randomBytes(96).toString('base64')"` |
 | `AWS_ACCESS_KEY_ID` | When `KMS_PROVIDER=aws` | IAM user with KMS Decrypt permission |
 | `AWS_SECRET_ACCESS_KEY` | When `KMS_PROVIDER=aws` | (same IAM user as above) |
 | `AWS_CMK_ARN` | When `KMS_PROVIDER=aws` | ARN of your Customer Master Key |
@@ -70,14 +70,14 @@ npm run setup:key
 The command prints the exact line ready to paste into your `.env`:
 
 ```
-LOCAL_MASTER_KEY_BASE64=YKwocS2+PYvY...  ← copy this line
+KMS_LOCAL_MASTER_KEY=YKwocS2+PYvY...  ← copy this line
 ```
 
 Then set:
 
 ```bash
 KMS_PROVIDER=local
-LOCAL_MASTER_KEY_BASE64=<paste the generated value>
+KMS_LOCAL_MASTER_KEY=<paste the generated value>
 ```
 
 ---
@@ -246,7 +246,7 @@ Before merging or releasing, confirm:
 | Command | Description |
 |---|---|
 | `npm run setup` | Install root + frontend + backend dependencies |
-| `npm run setup:key` | **Generate a 96-byte `LOCAL_MASTER_KEY_BASE64`** for offline/local KMS |
+| `npm run setup:key` | **Generate a 96-byte `KMS_LOCAL_MASTER_KEY`** for offline/local KMS |
 | `npm run setup:db` | Create QE collections, provision DEKs and indexes |
 | `npm run setup:seed` | Insert synthetic demo data (auto-generates JSON files if missing; idempotent) |
 | `npm run setup:data` | Re-generate fresh JSON seed data files via `bin/generate.ts` (use before re-seeding with new data). Note: manual files (`authDomains.json`, `customerCreditRatings.json`) are never overwritten. |

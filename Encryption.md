@@ -47,7 +47,7 @@ The KMS provider is chosen by the `KMS_PROVIDER` environment variable:
 ### Local (offline demo — default)
 ```bash
 KMS_PROVIDER=local
-LOCAL_MASTER_KEY_BASE64=<96-byte base64 key>
+KMS_LOCAL_MASTER_KEY=<96-byte base64 key>
 ```
 A **96-byte** local master key (the size MongoDB QE requires for the `local` provider). Generate it with:
 ```bash
@@ -205,7 +205,7 @@ Source: `backend/src/vendors/encryption/chdCrypto.ts`
 
 Independent of QE, but shares the same master-key surface:
 
-- The local provider derives a 256-bit **KEK** from the same `LOCAL_MASTER_KEY_BASE64` via **HKDF-SHA256**.
+- The local provider derives a 256-bit **KEK** from the same `KMS_LOCAL_MASTER_KEY` via **HKDF-SHA256**.
 - A fresh **per-message DEK** encrypts the content with **AES-256-GCM**; the KEK/CMK wraps that DEK (envelope encryption).
 - The result is the opaque **`chd` token** that rides `card.issuer.validation.requested` on the bus. The AAD binds the token to its journey (`correlationId` + event type), so it cannot be replayed onto another event.
 - The issuer adapter decrypts the `chd` just-in-time for the wire; plaintext is never re-published, persisted, or logged. The same `KMS_PROVIDER` switch allows moving to AWS without changing the contract.
@@ -225,7 +225,7 @@ Independent of QE, but shares the same master-key surface:
 | Variable | Purpose |
 |---|---|
 | `KMS_PROVIDER` | `local` or `aws` |
-| `LOCAL_MASTER_KEY_BASE64` | 96-byte base64 master key (local KMS) |
+| `KMS_LOCAL_MASTER_KEY` | 96-byte base64 master key (local KMS) |
 | `AWS_CMK_ARN`, `AWS_REGION` | AWS KMS customer master key |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS credentials |
 | `MONGODB_URI` | base/fallback connection string + DEK provisioning |
