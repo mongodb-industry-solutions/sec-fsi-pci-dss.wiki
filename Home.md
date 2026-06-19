@@ -1,4 +1,3 @@
-# 🏦 Leafy Pay: FSI PSP + PCI DSS + MongoDB
 
 ![](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/frontend/public/app-logo.png)
 
