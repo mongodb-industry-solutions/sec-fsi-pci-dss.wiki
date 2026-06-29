@@ -81,14 +81,14 @@ The demo stores `paymentCardReference` as a plaintext indexed field and searches
 
 ---
 
-#### **10. Does the demo need to mention magnetic stripe (track) data in the SAD prohibition list?**
+#### **10. Does this solution need to mention magnetic stripe (track) data in the SAD prohibition list?**
 
 **Answer:**  
-No, for this specific use case. PCI DSS v4.0 defines three categories of Sensitive Authentication Data (SAD) that must never be stored after authorization: card verification codes (CVV/CVC2), PINs, and full track data (magnetic stripe or chip equivalent). Track data is only relevant in **Card Present** transactions where a physical card is swiped, tapped, or inserted.
+PCI DSS v4.0 defines three categories of Sensitive Authentication Data (SAD) that must **never be stored after authorization**: card verification codes (CVV/CVC2), PINs, and full track data (magnetic stripe or chip equivalent). The prohibition is on **storage**, not on transmission: SAD is permitted in transit during the authorization window.
 
-This demo simulates an **online checkout (Card Not Present)** transaction where the bank receives a payment token, not a PAN or track data. Track data is never transmitted or received in this flow, so prohibiting its storage is moot. Adding it to the SAD notes would imply the system is a point-of-sale terminal, which it is not.
+This system acts as a PSP intermediary. Sensitive card data received during payment initiation is **encrypted immediately** and forwarded securely to the card issuer through the external provider integration layer (Integration Hub). The card issuer performs authorization on its side and returns an approval or decline. The PSP **never persists** CVV, PIN, or track data at any point in its database; only the tokenized reference and masked PAN are stored.
 
-The existing SAD prohibition list (CVV, PIN) is accurate and sufficient for this use case. The `magneticStripeData: PROHIBITED` note in the schema comments serves as completeness documentation for general PCI awareness, not as a scenario-specific rule.
+The SAD prohibition is satisfied by design: encrypt in transit, forward to issuer, discard. No SAD field ever reaches the storage layer of this system. This is the correct compliance posture for a CNP PSP acting as a secure pass-through.
 
 ---
 
