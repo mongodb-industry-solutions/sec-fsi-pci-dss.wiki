@@ -28,7 +28,7 @@ This answers the most common FSI prospect question:
 | 🟣 **v4** | Payment Gateway + Integration Refinement | Planned | Modular backend (BIAN SD modules), gateway API, merchant as first-class actor, full payment order lifecycle |
 | 🔴 **v5** | Agentic Integration | Planned | AI agent (Magenta / ThreatSight360) for automated fraud pre-review; draft diagnosis with Accept / Override |
 
-See [Scope](Scope.md) for a detailed breakdown of what each iteration implements, what is out of scope, and how this compares to a real payment gateway. For the complete FR, NFR, and acceptance criteria per iteration, see [docs/roadmap.md](docs/roadmap.md).
+See [Scope](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Scope) for a detailed breakdown of what each iteration implements, what is out of scope, and how this compares to a real payment gateway. For the complete FR, NFR, and acceptance criteria per iteration, see [docs/roadmap.md](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/roadmap.md).
 
 ---
 
@@ -129,7 +129,7 @@ The data model follows **BIAN Service Domain** naming conventions. Collections a
 - **DEK-lookup**: protects QE:equality fields (searchable encrypted PII) accessible to all authenticated analyst roles.
 - **DEK-sensitive**: protects QE:none fields (address, government ID, raw gateway payload) accessible only to L2 Investigator with a valid escalation token and Security Auditor.
 
-> Full schema definitions, field-level QE modes, index strategy, and collection relationships are in [docs/technical-spec.md](docs/technical-spec.md) and [architecture.md](architecture.md).
+> Full schema definitions, field-level QE modes, index strategy, and collection relationships are in [docs/technical-spec.md](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) and [architecture.md](architecture.md).
 
 ---
 
