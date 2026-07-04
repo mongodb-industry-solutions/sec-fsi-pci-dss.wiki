@@ -55,12 +55,12 @@ This table maps every major payment gateway capability category against the demo
 | # | Capability | Status | Demo Roadmap |
 |---|---|---|---|
 | 1 | 💳 **Card payments (single transaction)** | ✅ Implemented | v1 |
-| 2 | 🏦 **Bank transfers (ACH / SEPA / SWIFT)** | ❌ Out of scope | Not planned |
+| 2 | 🏦 **Bank transfers (ACH / SEPA / SWIFT)** | ✅ Implemented (rail engine, provider-based, async settlement) | v2 |
 | 3 | 📱 **eWallets (Apple Pay / Google Pay)** | ❌ Out of scope | Not planned |
 | 4 | 🔐 **Authentication: JWT, RBAC, role-based routing** | ✅ Implemented | v1 + v2 |
 | 5 | 🛡️ **2FA / MFA (OTP, biometric)** | ❌ Not implemented | Not planned (production concern) |
 | 6 | 💰 **Fund verification (balance check)** | ❌ Not simulated | Not planned |
-| 7 | 🔁 **Recurring payments / mandates** | 🔵 Model ready, no logic | v4 |
+| 7 | 🔁 **Recurring payments / mandates** | ✅ Implemented (ACH Direct Debit / SEPA SDD + scheduler) | v2 |
 | 8 | 💸 **Refunds** | ⚠️ Status exists, no endpoint | v4 |
 | 9 | ❌ **Cancellations / voids** | ⚠️ Status exists, no endpoint | v4 |
 | 10 | 🌍 **Multi-currency / FX conversion** | ⚠️ Field exists, no conversion logic | v4 |
@@ -107,7 +107,7 @@ This table maps every major payment gateway capability category against the demo
 | Statement descriptor / transaction description | ✅ | `cardTransactionDescription` (max 22 chars, cardholder-visible) + `cardTransactionNarrative` (extended investigation context). BIAN SD-254 fields. Plaintext; not CHD |
 | Transaction type classification | ✅ | `cardTransactionType` enum: `purchase`, `cash_advance`, `balance_transfer`, `refund`, `fee`, `adjustment` |
 | Auto-creates fraud case on threshold breach | ✅ | Amount > `FRAUD_AMOUNT_THRESHOLD` or high-risk MCC triggers `fraudDiagnosisCase` creation |
-| Bank transfer initiation | ❌ | Not in scope. The demo is card-only |
+| Bank transfer initiation (ACH / SEPA / SWIFT) | ✅ | v17.1. `/system/transfer/bank` + `POST /gateway/transfers/*`. Rail auto-derived + validated (ISO 13616 / ISO 9362 / NACHA), executed via the `payment_initiation` provider, async settlement, pre-initiation fraud gate, recurring Direct Debit mandates. See [Bank Transfers](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Bank-Transfers) |
 | eWallet initiation | ❌ | Not in scope |
 
 ### 3.2 Card Data Storage and Encryption
