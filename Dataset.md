@@ -119,6 +119,11 @@ detail page `/system/payment/history/{ref}` shows the correct link / full destin
 - **KYC demographics (SD-13 Party) apply to every user, staff included**: `partyDateOfBirth`,
   `partyNationality` and `partyPostalAddress` are backfilled deterministically by `seedParties`, so
   staff `/system/profile` pages are as complete as customers'. KYC *verification* + govId stay in SD-53
-  (customers); KYB is merchant-level.
+  (customers); KYB is merchant-level. `partyPostalAddress` and `partyDateOfBirth` are **GDPR PII, QE:none
+  (L2 only)** — encrypted at rest like the email/phone; shown to the party via a reveal toggle.
+- **Seeded demo executions move the seeded balance**: `seedPaymentExecutions` applies each completed
+  transfer's debit/credit to the payout-account balance (after the opening deposit is logged), so the
+  account-movement ledger reconciles (opening − Σ sent + Σ received). Only settled movements affect the
+  running balance; failed/exception/pending transfers never shift it.
 - Every transfer emits a `businessProcessEvent` and a `complianceProcessEvent` sharing the execution
   reference as correlation id (PCI DSS Req 10 audit trail).
