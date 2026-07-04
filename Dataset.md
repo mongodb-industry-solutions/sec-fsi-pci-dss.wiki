@@ -98,11 +98,27 @@ Each scenario states the input, the module that decides, and the standard code r
 | Unsupported corridor | no IBAN/routing/BIC | rail resolver | Exception | `UNSUPPORTED_CORRIDOR` |
 | Fraud / sanctions | high-risk beneficiary (see `fraudCases.json`) | FDS / HRP / AML providers | Blocked / review | internal risk code |
 
+## Seeded transfer executions (recipient-identity variants)
+
+Three demo executions initiated by **Luis** (from `pao00001…`), one per Recipient variant, so the
+detail page `/system/payment/history/{ref}` shows the correct link / full destination:
+
+| Execution ref | Recipient variant | Detail shows |
+|---|---|---|
+| `e0000001-0000-4000-8000-000000000001` | Saved beneficiary (Carlos, `cab00002…`) | Link → `/system/beneficiaries/cab00002…` + payout account |
+| `e0000002-0000-4000-8000-000000000002` | Registered payout account (`pau00001…`) | Link → `/system/accounts/pau00001…` |
+| `e0000003-0000-4000-8000-000000000003` | Unregistered external IBAN | Full IBAN `ES1215830001109043445477` (Marie Dubois, ES) |
+
 ## Notes
 
 - Rail auto-derivation: EUR + IBAN + EEA country -> SEPA; USD + routing + account + US -> ACH; BIC
   cross-border -> SWIFT. The user can override the rail; validation still applies.
-- Unregistered destinations are transaction-scoped by default (bound to the execution, encrypted at
-  rest); they persist as a saved beneficiary only when "Save this account" is checked.
+- Unregistered destinations: the **full destination IBAN** is persisted on the execution encrypted at
+  rest (QE:none `DEK-exec-dest-iban`, L2 only — GDPR Art. 32 / PSD2, *not* PCI) and shown to the owner;
+  a masked form is kept plaintext for lists. Registered destinations link by reference instead.
+- **KYC demographics (SD-13 Party) apply to every user, staff included**: `partyDateOfBirth`,
+  `partyNationality` and `partyPostalAddress` are backfilled deterministically by `seedParties`, so
+  staff `/system/profile` pages are as complete as customers'. KYC *verification* + govId stay in SD-53
+  (customers); KYB is merchant-level.
 - Every transfer emits a `businessProcessEvent` and a `complianceProcessEvent` sharing the execution
   reference as correlation id (PCI DSS Req 10 audit trail).
