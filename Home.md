@@ -199,6 +199,7 @@ The demo runs in two modes accessible from the home screen:
 | 🔐 [Encryption](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Encryption) | Queryable Encryption field config, DEKs, master key (CMK) management, CHD envelope, key lifecycle |
 | 🎯 [Payment Gateway Scope](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Scope) | What this demo implements vs. a real payment gateway, mapped to roadmap iterations |
 | ❓ [Q&A: PCI DSS](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/q&a) | Common FSI client questions about MongoDB and PCI DSS compliance |
+| 🧪 [Test Dataset](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/wiki/Dataset) | Default test users, card numbers and bank accounts (ACH/SEPA/SWIFT) with approve/block scenarios |
 | 🐛 [Issues](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/issues) | Bug reports, feature requests, and task tracking |
 
 ---
