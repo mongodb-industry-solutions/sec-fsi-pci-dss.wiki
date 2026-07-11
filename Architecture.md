@@ -12,6 +12,8 @@ This document describes the structure of the FSI (Financial Services Industry) P
 4. [Collection Relationships](#4-collection-relationships)
 5. [Encryption Architecture](#5-encryption-architecture)
 6. [Role-Based Access Model](#6-role-based-access-model)
+7. [Provider Groups (Integration Hub, SD-193)](#7-provider-groups-integration-hub-sd-193)
+8. [Collections by Core Module](#8-collections-by-core-module)
 
 ---
 
@@ -21,37 +23,41 @@ This demo is one microservice in a broader MongoDB FSI ecosystem. Its role is th
 
 The architecture is also designed to serve as the foundation for an **Open Finance / Open Banking** extension. The stable REST (Representational State Transfer) API (Application Programming Interface) boundary, the field-level QE (Queryable Encryption) model, and the DEK (Data Encryption Key)-per-access-tier pattern are the three technical primitives that Open Banking consent-scoped access requires. See [Open Finance / Open Banking readiness](#open-finance--open-banking-readiness) below.
 
+> **Status note (kept current).** Several passages in this section were written for the early (v1–v3) card-only prototype and describe later capabilities as "future" or "v4+". They are now implemented and are documented in the newer sections of this page: a full **OAuth 2.0 / OIDC authorization server with CIBA passwordless** (see §6 and §7), the **payment gateway and bank transfers** (ACH/SEPA/SWIFT via PISP, see §2 and §7), the **Integration Hub (SD-193)** with internal-first provider dispatch (§7), the **event-driven timeseries audit** (§2), and the external **merchant app** (see the topology diagram below). Where the older prose says "planned" or "v3/v4 stub", treat the newer sections as authoritative.
+
 ### Components and integration context
 
 ```
 +--------------------------------------+     +-----------------------------+     +-----------------------------+
-|  Payment Gateway | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
+|  Leafy Pay | PSP | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
 |  Next.js / React.js  (port 3000)     |     |  Core banking platform      |     |  AI fraud-detection agent   |
 |                                      |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
 +----------------+---------------------+     +----------+------------------+     +---------------+-------------+
            HTTPS |                               HTTPS  |       ^  HTTPS                         ^  HTTPS
-            REST |                                REST  |       |  Webhooks                      |  Webhooks   
+            REST |                                REST  |       |  Webhooks                      |  Webhooks
                  |          payment initiation requests |       |  REST                          |  REST
                  |          and read card data          |       |                                |
                  +--------------------------------------+       |                                |
                  |                                              |                                | 
                  v                                              |                                |
 +-------------------------------------+  REST / Tool calls      |                                |
-|  Payment Gateway | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┴ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
-|  Authentication, business logic,    |                 +------------------+
-|  Fastify, QE MongoDB client         | <-------------> |  AWS KMS         |  
-+----------------+--------------------+                 |  Customer Master |  
-                 | MongoDB Wire Protocol                |  Key (CMK)       |
-                 | (TLS 1.3)                            +------------------+ 
-                 |
-                 v
-+-------------------------------------+
-|  MongoDB Atlas  (M10+)              |
-|  Stores only ciphertext for         |
-|  protected fields. Atlas cannot     |
-|  decrypt without the CMK.           |
-+-------------------------------------+
+|  Leafy Pay | PSP | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┴ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
+|  Authentication, business logic,    |                 +------------------+                     |
+|  Fastify, QE MongoDB client         | <-------------> |  AWS KMS         |                     |
++----------------+--------------------+                 |  Customer Master |                     |
+                 | MongoDB Wire Protocol                |  Key (CMK)       |                     |
+                 | (TLS 1.3)                            +------------------+                     |  HTTPS
+                 |                                                                               |  Webhooks
+                 v                                                                               v  REST
++-------------------------------------+                                   +-------------------------------------+
+|  MongoDB Atlas  (M10+)              |                                   |  Leafy Wallet                       |
+|  Stores only ciphertext for         |                                   |  Payment Service on the Edge        |
+|  protected fields. Atlas cannot     |                                   |                                     |
+|  decrypt without the CMK.           |                                   |                                     |
++-------------------------------------+                                   +-------------------------------------+
 ```
+
+Ports reflect the local/docker topology: PSP frontend 8080, backend 8081, merchant app 8082. External Providers, bank rails and the CMK provider (AWS KMS or a local key for dev) are all reached from the backend; the Integration Hub answers internally first and substitutes an external provider only when configured.
 
 ### How each system contributes
 
@@ -176,7 +182,42 @@ A customer's authorisation to charge a card for future payments is a behavioral 
 
 QE:none fields are stored inline in their parent collections. The Level 1 QE client's `encryptedFieldsMap` deliberately omits them, so the driver returns those fields as BSON Binary ciphertext unreadable without the DEK-sensitive key tier. Access to the decrypted values requires a Level 2 role with a valid escalation token, which triggers the L2 QE client pool.
 
-> **MongoDB schema patterns applied:** All collections include a `schemaVersion` field (Schema Versioning Pattern) to enable zero-downtime migrations across v1–v4. `fraudDiagnosisCaseEvents` and `consentAccessLog` separate audit trails from their parent documents (Unbounded Array anti-pattern fix). `fraudDiagnosisCase` embeds a `transactionSnapshot` (Extended Reference Pattern) for single-query fraud investigation display. `customerCreditRatingState` is a static lookup collection seeded once and queried read-only at investigation time (Lookup Table Pattern). PII separation between `party` and `customerAgreementProcedure` implements the BIAN cross-SD reference pattern: agreement searches resolve via a two-step QE lookup (party by email/phone, then agreement by `partyInstanceReference`).
+> **MongoDB schema patterns applied:** All collections include a `schemaVersion` field (Schema Versioning Pattern) to enable zero-downtime migrations. `fraudDiagnosisCaseEvents` and `consentAccessLog` separate audit trails from their parent documents (Unbounded Array anti-pattern fix). `fraudDiagnosisCase` embeds a `transactionSnapshot` (Extended Reference Pattern) for single-query fraud investigation display. `customerCreditRatingState` is a static lookup collection seeded once and queried read-only at investigation time (Lookup Table Pattern). PII separation between `party` and `customerAgreementProcedure` implements the BIAN cross-SD reference pattern: agreement searches resolve via a two-step QE lookup (party by email/phone, then agreement by `partyInstanceReference`).
+
+#### Additional collections (v4 onward)
+
+The table above covers the original v1–v3 core. Subsequent iterations added the following collections (all BIAN-named, sourced from `backend/src/vendors/setup/createCollections.ts`):
+
+| Collection | BIAN Service Domain | Purpose | Iteration |
+|---|---|---|---|
+| `paymentOrderProcedure` | Payment Order (SD-64) | Payment order lifecycle for the gateway | v4 |
+| `cardEtokenProcedure` | Payment Card token vault (SD-57) | Deterministic card token vault | v4 |
+| `checkoutSessionLog` | Payment Order (SD-64) | Hosted-checkout sessions | v4 |
+| `paymentLinkRecord` | Payment Order (SD-64) | Payment links | v4 |
+| `cardAuthorizationRecord` | Card Authorization (SD-15) | Authorization request/response records | v4 |
+| `paymentCardRegistry` | Payment Card (SD-88) | Physical-card registry + deterministic token / shared-card signal | later |
+| `payoutAccountArrangement` | Payment Initiation (SD-66) | Payout accounts; IBAN/routing encrypted (QE:none, GDPR/PSD2, not PCI) | v17.1 |
+| `paymentExecutionProcedure` | Payment Execution (SD-65) | Bank-transfer executions; `destinationIban` QE:none | v17.1 |
+| `counterpartyArrangement` | Payment Initiation (SD-66) | Beneficiary / counterparty registry (opaque tokens) | v17.1 |
+| `recurringMandateProcedure` | Payment Initiation (SD-66) | ACH SDD / SEPA SDD recurring mandates | v17.1 |
+| `balanceCreditLog` | Account Information (SD-36) | Balance / credit movement log | v17 |
+| `partyAuthorizationCode` | Customer Authentication (SD-91) | OAuth authorization codes | v18 |
+| `partyIssuedToken` | Customer Authentication (SD-91) | Issued access/refresh tokens | v18 |
+| `partyAuthenticationKey` | Customer Authentication (SD-91) | OAuth/OIDC RS256 signing keys | v18 |
+| `partyAuthConsent` | Customer Authentication (SD-91) | OAuth consent grants (granular scope) | v18 |
+| `partyEnrolledCredential` | Party Authentication (SD-91/SD-16) | Passwordless enrolled public keys (WebAuthn/FIDO2) | v24 |
+| `partyBackchannelAuthentication` | Party Authentication (SD-91) | CIBA backchannel auth requests | v24 |
+| `externalProviderArrangement` | External Provider Arrangements (SD-193) | Integration Hub provider registry | v6 |
+| `externalProviderArrangementActionLog` | External Provider Arrangements (SD-193) | Per-dispatch action log | v6 |
+| `capabilityModuleConfiguration` | External Provider Arrangements (SD-193) | Internal Module engine configuration | v8 |
+| `businessProcessEvent` | (audit, timeseries) | Business event stream (TTL ~90 days) | v7 |
+| `complianceProcessEvent` | (audit, timeseries) | Compliance event stream (TTL ~365 days) | v7 |
+| `role` | (ACL) | Data-driven role→permission definitions (ADR-030) | v6 |
+| `fraudDiagnosisCustomerQuestion` | Fraud Diagnosis (SD-83) | Analyst→customer questions on a case (ADR-031) | later |
+| `merchantWebhookDeliveryLog` | Merchant Agreement (SD-89) | Outbound merchant webhook delivery log | v18 |
+| `notification` | (support) | User notifications | later |
+
+Of these, only `payoutAccountArrangement` and `paymentExecutionProcedure` add QE-encrypted fields (bank data, QE:none, GDPR/PSD2 not PCI). The rest are plaintext (no CHD/PII) or timeseries audit. See `tmp/wiki/Encryption.md` and `tmp/wiki/Dataset.md`.
 
 ---
 
@@ -575,8 +616,11 @@ erDiagram
         string partyInstanceReference PK
         string partyEmailAddress "QE:equality"
         string partyMobilePhoneNumber "QE:equality"
+        string partyMobilePhoneNumberDigest "blind index"
         string partyName
         string partyType
+        object partyPostalAddress "QE:none"
+        string partyDateOfBirth "QE:none"
     }
     customerAuthenticationAssessment {
         string customerAuthenticationInstanceReference PK
@@ -618,8 +662,11 @@ erDiagram
     cardTransactionLog {
         string cardTransactionInstanceReference PK
         string paymentCardReference FK
+        string merchantAgreementInstanceReference FK
         string cardTransactionAccountReference "QE:equality"
+        string cardTransactionType
         number cardTransactionAmount
+        object fee "v18 commission"
         string cardTransactionStatus
         object rawGatewayPayload "QE:none inline"
         object processorTransactionMetadata "QE:none inline"
@@ -689,6 +736,56 @@ erDiagram
     party ||--o{ consentAgreement : "grants consent"
     customerAgreementProcedure ||--o{ consentAgreement : "consent scope"
     consentAgreement ||--o{ consentAccessLog : "access log"
+
+    partyEnrolledCredential {
+        string credentialId PK
+        string customerAuthenticationInstanceReference FK
+        string publicKeyPem "public only"
+        string alg "ES256 / RS256"
+        number signCount
+        string status
+    }
+    partyBackchannelAuthentication {
+        string authReqId PK
+        string clientId
+        string customerAuthenticationInstanceReference FK
+        string challenge
+        string status
+        date expiresAt
+    }
+    payoutAccountArrangement {
+        string payoutAccountInstanceReference PK
+        string payoutAccountIban "QE:none"
+        string payoutAccountRoutingNumber "QE:none"
+        string payoutAccountCurrency
+        object payoutAccountBalance
+    }
+    paymentExecutionProcedure {
+        string paymentExecutionInstanceReference PK
+        string payoutAccountInstanceReference FK
+        string counterpartyArrangementReference FK
+        string destinationIban "QE:none"
+        string rail "ach / sepa / swift"
+        string paymentExecutionStatus
+    }
+    counterpartyArrangement {
+        string counterpartyArrangementReference PK
+        string partyInstanceReference FK
+        string counterpartyDisplayHint "masked"
+    }
+    externalProviderArrangement {
+        string externalProviderArrangementInstanceReference PK
+        string externalProviderArrangementType "capability"
+        string externalProviderArrangementStatus
+    }
+
+    customerAuthenticationAssessment ||--o{ partyEnrolledCredential : "enrolls"
+    customerAuthenticationAssessment ||--o{ partyBackchannelAuthentication : "authenticates via CIBA"
+    partyEnrolledCredential ||--o{ partyBackchannelAuthentication : "signs challenge"
+    party ||--o{ payoutAccountArrangement : "owns payout account"
+    payoutAccountArrangement ||--o{ paymentExecutionProcedure : "debited by"
+    counterpartyArrangement ||--o{ paymentExecutionProcedure : "credited to"
+    party ||--o{ counterpartyArrangement : "registers beneficiary"
 ```
 
 **Reading the diagram:**
@@ -720,8 +817,9 @@ AWS KMS
 Fastify API (application process)
   |
   |  DEKs (Data Encryption Keys) -- unwrapped from CMK at request time
-  |  DEK-lookup   : used for QE:equality fields (searchable PII)
-  |  DEK-sensitive: used for QE:none fields (high-sensitivity PII, CHD)
+  |  Lookup tier   : QE:equality fields (searchable PII) -- available to any authenticated request
+  |  Sensitive tier: QE:none fields (high-sensitivity PII, CHD, bank data) -- Level 2 only
+  |  (multi-DEK: one key alias per protected field group; see table below)
   |
   v
 MongoDB Atlas
@@ -732,17 +830,37 @@ MongoDB Atlas
 
 BSON (Binary JSON) subtype 06 is the wire format MongoDB uses for QE-encrypted fields.
 
-### Two DEKs, two trust levels
+### Two trust tiers, a multi-DEK key set
 
-| DEK | Key name | Protects | Who can access |
-|---|---|---|---|
-| **DEK-party-email** | `DEK-party-email` | `party.partyEmailAddress` (QE:equality) | Any authenticated backend request |
-| **DEK-party-phone** | `DEK-party-phone` | `party.partyMobilePhoneNumber` (QE:equality) | Any authenticated backend request |
-| **DEK-auth-email** | `DEK-auth-email` | `customerAuthenticationAssessment.customerAuthenticationEmailAddress` (QE:equality) | Login endpoint only |
-| **DEK-lookup** | `DEK-customer-account-ref` | `customerAgreementProcedure.customerAgreementReference` (QE:equality) + `cardTransactionLog.cardTransactionAccountReference` (QE:equality) | Any authenticated backend request |
-| **DEK-sensitive** | `DEK-customer-address`, `DEK-customer-gov-id`, `DEK-customer-risk-notes`, `DEK-tx-raw-payload`, `DEK-tx-processor-meta`, `DEK-card-expiry` | QE:none fields inline in `customerAgreementProcedure`, `cardTransactionLog`, and `paymentCardManagement.paymentCardExpirationDate` | Level 2 Investigator role only (enforced in API middleware) |
+The key vault holds **16 DEKs total**, split into two trust tiers. Each protected field group has its own DEK alias (envelope encryption: every DEK is individually wrapped by the CMK), so a single field group can be rotated or revoked without touching the others. The tier, not a separate collection, is the compliance boundary.
 
-A Level 1 Analyst can search by email or phone (via the `party` QE lookup) and retrieve transaction records, but cannot access residential address, government ID, or raw gateway payload. The middleware never passes DEK-sensitive to the QE client for Level 1 requests.
+**Lookup tier (5 DEKs, available to any authenticated request)** protect the QE:equality search keys:
+
+| Key alias | Protects |
+|---|---|
+| `DEK-party-email` | `party.partyEmailAddress` |
+| `DEK-party-phone` | `party.partyMobilePhoneNumber` |
+| `DEK-auth-email` | `customerAuthenticationAssessment.customerAuthenticationEmailAddress` (login lookup) |
+| `DEK-customer-account-ref` | `customerAgreementProcedure.customerAgreementReference` |
+| `DEK-tx-account-ref` | `cardTransactionLog.cardTransactionAccountReference` |
+
+**Sensitive tier (11 DEKs, Level 2 only)** protect QE:none fields (high-sensitivity PII, CHD, and GDPR/PSD2 bank data):
+
+| Key alias | Protects |
+|---|---|
+| `DEK-customer-address` | `customerAgreementProcedure.customerAgreementResidentialAddress` |
+| `DEK-customer-gov-id` | `customerAgreementProcedure.governmentIdentificationReference` |
+| `DEK-customer-risk-notes` | `customerAgreementProcedure.customerAgreementRiskNotes` |
+| `DEK-tx-raw-payload` | `cardTransactionLog.rawGatewayPayload` |
+| `DEK-tx-processor-meta` | `cardTransactionLog.processorTransactionMetadata` |
+| `DEK-card-expiry` | `paymentCardManagement.paymentCardExpirationDate` |
+| `DEK-party-address` | `party.partyPostalAddress` (GDPR) |
+| `DEK-party-dob` | `party.partyDateOfBirth` (GDPR) |
+| `DEK-payout-iban` | `payoutAccountArrangement.payoutAccountIban` (GDPR/PSD2, not PCI) |
+| `DEK-payout-routing` | `payoutAccountArrangement.payoutAccountRoutingNumber` (GDPR/PSD2) |
+| `DEK-exec-dest-iban` | `paymentExecutionProcedure.destinationIban` (GDPR/PSD2) |
+
+A Level 1 Analyst can search by email/phone/account reference (lookup tier) and retrieve transaction records, but cannot read residential address, government ID, raw gateway payload, card expiry, or bank IBAN/routing. The middleware never passes the sensitive-tier DEKs to the QE client for Level 1 requests. IBAN/routing are bank data under GDPR Art. 32 / PSD2, not PCI-scoped card data. See `tmp/wiki/Encryption.md` for the authoritative field-by-field map.
 
 ### 🚫 What revoking the CMK does
 
@@ -752,15 +870,20 @@ Revoking or deleting the CMK in AWS KMS immediately renders **all QE-protected f
 
 ## 6. 🪪 Role-Based Access Model 
 
-| Role | Can search QE:equality fields | Can read QE:none fields | Can open fraud cases | Can escalate | Can view HRPC profile | Can view audit log | Merchant-specific |
-|---|---|---|---|---|---|---|---|
-| `customer` | Own records only | No | No | No | No | No | Can apply for merchant account |
-| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Summary flags only | Current case only | Can view merchant list |
-| `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full | Can view merchant list |
-| `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases | Read-only merchant list |
-| `merchant_officer` | No | No | No | No | No | No | Reviews and approves/rejects merchant applications (KYB review); `PATCH /merchants/:id/review` |
+Access control evolved from a fixed role→permission table into a **data-driven, default-deny ACL** (ADR-030). Permissions are resource × action pairs (`view`, `viewSensitive`, `manage`, `investigate`) stored in the `role` collection and resolved at runtime via `GET /api/v1/acl/effective`. The role is still carried in the JWT, but the permissions are not: they are looked up server-side per request, so a caller cannot self-elevate. The table below summarises the effective capabilities of each seeded role.
 
-The role is encoded in the JWT (JSON Web Token) issued at login. The API middleware enforces it server-side. The frontend cannot grant itself a higher role.
+| Role | Search QE:equality | Read QE:none (sensitive) | Open fraud cases | Escalate | View HRPC profile | View audit log | Scope |
+|---|---|---|---|---|---|---|---|
+| `customer` | Own records only | No | No | No | No | No | Own profile, cards, transfers; can apply for a merchant account |
+| `level1_analyst` | Yes | No | Yes | Yes (triggers escalation) | Summary flags only | Current case only | Fraud triage |
+| `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full | Fraud investigation |
+| `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases | Read-only oversight |
+| `merchant_officer` | No | No | No | No | No | No | Reviews and approves/rejects merchant applications (KYB review) via the shared gateway routes |
+| `manager` | No | No | No | No | No | Configuration audit | SD-193 platform / integration-hub administration; separation of duties, no CHD access |
+
+A `system_admin` role also exists for Integration Hub administration (registering providers, routing configuration); it is a platform role rather than a login persona.
+
+**Merchant unification (v23, ADR-042):** there is no separate `/merchant/*` surface. A merchant authenticates as an **OAuth client** and is treated as a first-class caller on the same shared capability modules as first-party users, via a `dualAuth` middleware that accepts EITHER a first-party session JWT (HS256) OR a merchant OAuth Bearer (RS256). Each route then authorises by RBAC action (session) or scope (merchant).
 
 **v2 escalation workflow:**
 
@@ -770,3 +893,52 @@ The role is encoded in the JWT (JSON Web Token) issued at login. The API middlew
 4. Every sensitive field access writes an additional `field_accessed` event, satisfying PCI DSS Req 10.
 
 **HRPC check:** Available to L1 and L2 via `GET /fraud/hrpc/check?accountRef=<ref>`. Queries `customerCreditRatingState` (SD-60) collection. L1 sees flag summary; L2 sees full flag detail including source and review status.
+
+---
+
+## 7. 🔌 Provider Groups (Integration Hub, SD-193) 
+
+The platform integrates external services through an **Integration Hub** (BIAN SD-193 External Provider Arrangements). Every outbound capability (fraud scoring, sanctions screening, card authorization, account information, etc.) is modeled as a **Provider Group** (capability), which has two interchangeable views:
+
+- an internal **Module** (a built-in engine that runs against the platform's own data), and
+- zero or more external **Providers** (vendors registered in the hub).
+
+Calls are routed by `dispatchProvider(...)` with an **internal-first** policy: the built-in Module answers on the hot path, and an external provider substitutes it only when configured, without changing the caller. This taxonomy (Provider / Capability / Module) and the canonical registry live in `backend/src/modules/provider/config/capabilities.ts`. Every dispatch is logged in `externalProviderArrangementActionLog` and emits an audit event to the timeseries `businessProcessEvent` / `complianceProcessEvent` collections (see §2).
+
+The table below groups the system by Provider Group, listing the data collections each one relates to and the standards and regulations it is aligned with. The **Module engines** never receive cardholder data on the bus: card data is decrypted just in time only by the card-issuer path (see §5), and public-key material only for identity.
+
+| Provider Group (capability) | Related collections | BIAN Service Domain | Standards and regulations |
+|---|---|---|---|
+| **Card Issuer** (`card-issuer`) | `paymentCardManagement`, `cardEtokenProcedure` (token vault, SD-57), `paymentCardRegistry`, `cardTransactionLog` | SD-88 Payment Card | PCI DSS Req 3.2 / 3.3 (no CVV or sensitive authentication data stored), ISO/IEC 7812 (PAN), EMV |
+| **Card Authorization** (`card-authorization`) | `cardAuthorizationRecord`, `cardTransactionLog` | SD-15 Card Authorization | PCI DSS Req 3.3 / 4, ISO 8583 (authorization messaging) |
+| **Fraud Detection** (`fds`) | `cardTransactionLog`, `complianceProcessEvent` | SD-63 Fraud Evaluation | PCI DSS Req 10, PSD2 Transaction Risk Analysis (RTS Art. 18) |
+| **AML Monitoring** (`aml`) | `cardTransactionLog`, `complianceProcessEvent` | SD-99 Suspicious Activity Analysis | EU AMLD 4/5/6, FATF Recommendations, US BSA |
+| **HRP / Sanctions** (`hrp`) | `party`, `complianceProcessEvent` | SD-13 Party Data Management | OFAC / EU / UN sanctions lists, PEP screening, FATF |
+| **KYC / Identity** (`kyc`) | `customerAgreementProcedure`, `party` | SD-53 Customer Agreement | KYC / CDD (AMLD), GDPR, eIDAS |
+| **KYB / Business** (`kyb`) | `merchantAgreementProcedure` | SD-89 Merchant Relations | KYB / CDD (AMLD), GDPR, PCI DSS Req 12.8 |
+| **Credit Bureau** (`credit-bureau`) | `customerCreditRatingState` | SD-60 Customer Credit Rating | US FCRA, GDPR Art. 22 (automated profiling) |
+| **Account Information / AISP** (`account-information`) | `payoutAccountArrangement`, `balanceCreditLog` | SD-36 Account Information | PSD2 AISP, GDPR Art. 32, ISO 20022 |
+| **Payment Initiation / PISP** (`payment-initiation`) | `paymentExecutionProcedure`, `payoutAccountArrangement`, `counterpartyArrangement`, `recurringMandateProcedure` | SD-65 / SD-66 Payment Execution / Initiation | PSD2 PISP, SCA (dynamic linking deferred), SEPA / ACH / SWIFT scheme rules, ISO 20022 |
+| **Currency Exchange** (`currency-exchange`) | `paymentExecutionProcedure` (FX amounts) | Foreign Exchange | ISO 4217 (currency codes) |
+| **Merchant Notifications** (`generic`) | `merchantWebhookDeliveryLog`, `externalProviderArrangement` | SD-193 External Provider Arrangements | REST, signed webhooks (HMAC), OpenID CIBA ping/push |
+
+> The Provider Modules are adapters: the "Related collections" column lists the domain-owned collections whose data each capability reads, scores, or writes, since the provider adapters themselves persist only through `externalProviderArrangement*` and the event audit collections. All groups share the same Integration Hub registry (`externalProviderArrangement`, `capabilityModuleConfiguration`) and the v7 event-driven audit trail.
+
+---
+
+## 8. 🧩 Collections by Core Module 
+
+Section 7 maps collections by **Provider Group** (the outbound-capability view). This section maps them by **core PSP module** (the code module that owns the domain and its data), so together they give the complete picture of collection usage. A collection can appear under more than one module and under §7: that is expected and intentional, it shows which collections are shared across modules and provider groups. Ownership below follows the `backend/src/modules/<module>` model definitions; the "Also reads" column notes the main cross-module and provider-group readers.
+
+| Core module | Owned collections | BIAN Service Domains | Also read by |
+|---|---|---|---|
+| **identity** (auth, OAuth/OIDC, CIBA, ACL) | `party`, `customerAuthenticationAssessment`, `partyAuthenticationAssessment`, `authenticationDomain`, `partyAuthorizationCode`, `partyIssuedToken`, `partyAuthenticationKey`, `partyAuthConsent`, `partyEnrolledCredential`, `partyBackchannelAuthentication`, `role`, `consentAgreement`, `consentAccessLog`, `counterpartyArrangement` | SD-13, SD-16, SD-91, SD-36 | `party` read by customer, fraud, gateway and the HRP/KYC provider groups; `counterpartyArrangement` used by gateway (PIS) transfers |
+| **customer** (agreement, cards) | `customerAgreementProcedure`, `paymentCardManagement`, `paymentCardRegistry` | SD-53, SD-88 | read by transaction, fraud, gateway; `paymentCardManagement`/registry by the Card Issuer provider group; `customerAgreementProcedure` by KYC |
+| **transaction** (card transactions) | `cardTransactionLog` | SD-254 | read by fraud, gateway; scored by the Fraud Detection, AML and Card Authorization provider groups |
+| **fraud** (diagnosis, HRPC) | `fraudDiagnosisCase`, `fraudDiagnosisCaseEvents`, `fraudDiagnosisCustomerQuestion`, `customerCreditRatingState` | SD-83, SD-60 | `customerCreditRatingState` read by the HRP/Sanctions provider group and the HRPC check |
+| **gateway** (payments, checkout, merchant, bank transfers) | `merchantAgreementProcedure`, `paymentOrderProcedure`, `checkoutSessionLog`, `paymentLinkRecord`, `cardAuthorizationRecord`, `cardEtokenProcedure`, `payoutAccountArrangement`, `paymentExecutionProcedure`, `recurringMandateProcedure`, `balanceCreditLog`, `merchantWebhookDeliveryLog` | SD-89, SD-64, SD-65, SD-66, SD-57, SD-15 | `merchantAgreementProcedure` read by KYB and by `resolveOAuthClient` (identity); `payoutAccountArrangement`/`balanceCreditLog` by the Account Information (AIS) group; `paymentExecutionProcedure`/`counterpartyArrangement` by the Payment Initiation (PIS) group; `cardAuthorizationRecord` by Card Authorization |
+| **provider** (Integration Hub, event audit) | `externalProviderArrangement`, `externalProviderArrangementActionLog`, `capabilityModuleConfiguration`, `businessProcessEvent`, `complianceProcessEvent` | SD-193, audit (timeseries) | every provider group logs dispatches to `externalProviderArrangementActionLog`; every module emits to `businessProcessEvent` / `complianceProcessEvent` |
+| **notification** | `notification` | support | read by the frontends |
+| **admin / domain / system** | (no owned domain collections) | operational | admin operates across collections (setup, webhook inspector, runners); domain manages module config; system exposes health / simulator / raw reads |
+
+**Cross-cutting collections** (touched by many modules and provider groups): `party`, `cardTransactionLog`, `customerAgreementProcedure`, `customerCreditRatingState`, `externalProviderArrangement`/`ActionLog`, and the `businessProcessEvent` / `complianceProcessEvent` audit streams. Seeing the same collection under several modules here and under §7 is the point: it visualises where data ownership (module) and data consumption (other modules, provider groups) diverge.

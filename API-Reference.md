@@ -1,16 +1,18 @@
 # API Reference
 
-**Base URL:** `http://localhost:3001`  
-**Swagger UI (interactive):** `http://localhost:3001/doc`  
-**OpenAPI JSON spec:** `http://localhost:3001/doc/json`
+**Base URL:** `http://localhost:8081`  
+**Swagger UI (interactive):** `http://localhost:8081/doc`  
+**OpenAPI JSON spec:** `http://localhost:8081/doc/json`
 
-All routes except `/api/v1/system/health`, `POST /api/v1/auth/login`, and `GET /api/v1/auth/users` require a Bearer JWT:
+> **This page is a high-level map, not the full contract.** The backend now exposes 100+ endpoints across 11+ modules (OAuth/OIDC + CIBA, Integration Hub, bank transfers, checkout, admin, RBAC, notifications). The **authoritative, always-current reference is the Swagger UI** at `/doc` and `docs/technical-spec.md §6`. The sections below summarise the module structure and the main endpoint groups; where this page and Swagger disagree, Swagger wins.
+
+Most routes require a Bearer token:
 
 ```
 Authorization: Bearer <token>
 ```
 
-Obtain a token via `POST /api/v1/auth/login`.
+Public exceptions include `/api/v1/system/health`, the OAuth/OIDC endpoints (`/.well-known/openid-configuration`, `/api/v1/auth/jwks`, `/api/v1/auth/token`, `/authorize`, `/userinfo`, `/introspect`, `/revoke`), and the self-authenticating CIBA routes. A first-party user obtains a session token via `POST /api/v1/auth/login`; a merchant authenticates as an OAuth confidential client (`dualAuth`, v23).
 
 ---
 
@@ -42,15 +44,30 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 │              fraudDiagnosisCaseEvents (plaintext - append-only audit log)              │
 │              customerCreditRating (plaintext - HRPC risk classification, SD-60)        │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ MODULE: gateway  -  SD-89+SD-64+SD-65+SD-57  Prototype (v5 roadmap)                    │
-│ Routes: /api/v1/merchants  ·  /api/v1/gateway/payments  ·  /api/v1/gateway/tokens      │
-│ Collections: merchantAgreement (QE:none on apiKeyHash)                                 │
-│              paymentOrder (plaintext + TTL index)                                      │
-│              tokenVault (QE:none on networkToken)                                      │
+│ MODULE: gateway  -  SD-89+SD-64+SD-65+SD-66+SD-57+SD-15 (implemented)                  │
+│ Routes: /api/v1/checkout · /payment/links · /accounts · /executions ·                  │
+│         /beneficiaries · /gateway/transfers (bank ACH/SEPA/SWIFT + mandates)           │
+│ Collections: merchantAgreementProcedure, paymentOrderProcedure, cardEtokenProcedure,   │
+│              payoutAccountArrangement, paymentExecutionProcedure, counterpartyArrangement│
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ MODULE: identity (OAuth/OIDC)  -  SD-91 + SD-16                                         │
+│ Routes: /api/v1/auth/* (login, users, roles, acl, me) ·                                 │
+│         OAuth: /authorize /token /userinfo /introspect /revoke /jwks /keys /grants ·    │
+│         CIBA: /auth/enroll* /auth/bc-authorize*                                          │
+│ Collections: partyAuthorizationCode, partyIssuedToken, partyAuthenticationKey,         │
+│              partyAuthConsent, partyEnrolledCredential, partyBackchannelAuthentication  │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ MODULE: provider (Integration Hub)  -  SD-193                                           │
+│ Routes: /api/v1/providers/* (vendors, groups, callback) · /api/v1/events               │
+│ Collections: externalProviderArrangement, externalProviderArrangementActionLog,        │
+│              capabilityModuleConfiguration, businessProcessEvent, complianceProcessEvent│
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ MODULE: admin / domain / notification                                                  │
+│ Routes: /api/v1/admin/* · /api/v1/modules/domains/* · /api/v1/notifications/*          │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ MODULE: system  -  Infrastructure                                                      │
-│ Routes: /api/v1/system/health  ·  /api/v1/system/raw/:collection/:id                   │
-│ No collections. Health: always available. Raw: non-production only.                    │
+│ Routes: /api/v1/system/health · /api/v1/system/simulator/* · /api/v1/system/raw/...    │
+│ Health: always available. Raw/simulator: non-production only.                          │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -64,6 +81,34 @@ The backend is structured as **domain modules**, each owning its BIAN Service Do
 | `fraud` | Adjacent | References CDE keys via plaintext FK; no CHD stored |
 | `identity` | Adjacent | Only encrypted email for auth lookup |
 | `system` | Non-CDE | No data access in production |
+
+---
+
+## Newer endpoint groups (summary)
+
+These surfaces post-date the original endpoint map below. See Swagger (`/doc`) for request/response shapes.
+
+**OAuth 2.0 / OIDC (identity):**
+- `GET /.well-known/openid-configuration`, `GET /api/v1/auth/jwks`
+- `GET /api/v1/auth/authorize`, `POST /api/v1/auth/token`, `GET /api/v1/auth/userinfo`, `GET /api/v1/auth/logout`
+- `POST /api/v1/auth/introspect`, `POST /api/v1/auth/revoke`
+- Key management `/api/v1/auth/keys/*`; consent grants `GET/DELETE /api/v1/auth/grants*`
+
+**CIBA + passwordless enrollment (identity, v24/v25):**
+- `POST /api/v1/auth/enroll/challenge`, `POST/GET /api/v1/auth/enroll`, `DELETE /api/v1/auth/enroll/:credentialId`, `POST /api/v1/auth/enroll/:credentialId/rotate`
+- `POST /api/v1/auth/bc-authorize`, `GET /api/v1/auth/bc-authorize/pending`, `GET /api/v1/auth/bc-authorize/:authReqId`, `POST /api/v1/auth/bc-authorize/:authReqId/approve|deny`
+
+**RBAC / ACL (identity):** `GET /api/v1/acl/effective`, `/api/v1/roles` CRUD, `/api/v1/users` CRUD.
+
+**Bank transfers (gateway, v17.1):** `POST /api/v1/gateway/transfers/preview`, `POST /api/v1/gateway/transfers/bank`, `GET /api/v1/gateway/transfers/:ref/status`; mandates `POST/GET /api/v1/gateway/transfers/mandates`, `DELETE .../mandates/:ref`, `POST .../mandates/run-due`. Plus `/api/v1/beneficiaries/*` and `/api/v1/accounts/*` (with `/movements`, `/iban`, `/cards`, `/credit`).
+
+**Checkout & payment links (gateway, v4):** `/api/v1/checkout/*`, `/api/v1/payment/links/*`, `/api/v1/executions/*`.
+
+**Integration Hub (provider, SD-193):** `/api/v1/providers/vendors`, `/api/v1/providers/groups`, `/api/v1/providers/callback/*`, `/api/v1/events`.
+
+**Admin / domain / notification:** `/api/v1/admin/*` (webhook inspector, runners, restart/reload), `/api/v1/modules/domains/*`, `/api/v1/notifications/*`.
+
+> v23 note: there is no `/api/v1/merchant/*` tree. A merchant authenticates as an OAuth client and uses the same shared routes as first-party callers via the `dualAuth` middleware.
 
 ---
 

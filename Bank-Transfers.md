@@ -7,7 +7,7 @@ the system validates, and how approvals, blocks and errors surface. For ready-to
 ## Where
 
 `/system/transfer/bank` (customer login). Two tabs:
-- **Registered account**: send to your own account or a saved contact. No bank details needed.
+- **Registered account**: send to a saved contact (beneficiary). No bank details needed. (Own-account to own-account transfers are not available yet.)
 - **New bank account**: send to an account not saved in your profile. Enter the details on the form.
 
 ## How the rail is chosen
@@ -51,6 +51,9 @@ Before any funds move, every transfer is screened by fraud (FDS), sanctions (HRP
 
 ## Notes
 
-- Unregistered destinations are transaction-scoped by default (bound to this transfer). Tick "Save this
-  account" to keep it for future use.
+- Unregistered destinations are transaction-scoped (bound to this single transfer). To reuse a destination,
+  add it as a contact under **Beneficiaries** first, then send from the "Registered account" tab. (A "Save
+  this account" checkbox may appear on the form, but persisting a new destination from here is not wired up
+  yet; use Beneficiaries to save one.)
+- Re-submitting with the same idempotency key does not send twice on the customer-login channel.
 - In the demo, transfers are simulated end to end (sandbox); settlement arrives after a short delay.

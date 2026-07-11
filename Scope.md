@@ -55,35 +55,35 @@ This table maps every major payment gateway capability category against the demo
 | # | Capability | Status | Demo Roadmap |
 |---|---|---|---|
 | 1 | 💳 **Card payments (single transaction)** | ✅ Implemented | v1 |
-| 2 | 🏦 **Bank transfers (ACH / SEPA / SWIFT)** | ✅ Implemented (rail engine, provider-based, async settlement) | v2 |
+| 2 | 🏦 **Bank transfers (ACH / SEPA / SWIFT)** | ✅ Implemented (rail engine, PISP provider, async settlement) | v2 |
 | 3 | 📱 **eWallets (Apple Pay / Google Pay)** | ❌ Out of scope | Not planned |
-| 4 | 🔐 **Authentication: JWT, RBAC, role-based routing** | ✅ Implemented | v1 + v2 |
-| 5 | 🛡️ **2FA / MFA (OTP, biometric)** | ❌ Not implemented | Not planned (production concern) |
-| 6 | 💰 **Fund verification (balance check)** | ❌ Not simulated | Not planned |
+| 4 | 🔐 **Authentication: OAuth 2.0 / OIDC, JWT, data-driven ACL** | ✅ Implemented | v1 / v2 |
+| 5 | 🛡️ **Passwordless / strong auth (CIBA, WebAuthn)** | ✅ Implemented (CIBA backchannel + FIDO2-style enrolled keys, NIST AAL1) | v2 |
+| 6 | 💰 **Fund verification (balance / funds-availability gate)** | ✅ Implemented (atomic hold via AIS + FX) | v2 |
 | 7 | 🔁 **Recurring payments / mandates** | ✅ Implemented (ACH Direct Debit / SEPA SDD + scheduler) | v2 |
-| 8 | 💸 **Refunds** | ⚠️ Status exists, no endpoint | v4 |
-| 9 | ❌ **Cancellations / voids** | ⚠️ Status exists, no endpoint | v4 |
-| 10 | 🌍 **Multi-currency / FX conversion** | ⚠️ Field exists, no conversion logic | v4 |
-| 11 | ⏸️ **Pre-authorizations (hold + capture)** | ⚠️ Status modeled, no lifecycle flow | v4 |
+| 8 | 💸 **Refunds** | ⚠️ Status exists, no endpoint | later |
+| 9 | ❌ **Cancellations / voids** | ⚠️ Status exists, no endpoint | later |
+| 10 | 🌍 **Multi-currency / FX conversion** | ✅ Implemented (currency-exchange provider) | v2 |
+| 11 | ⏸️ **Pre-authorizations (hold + capture)** | ⚠️ Status modeled, no lifecycle flow | later |
 | 12 | 🔑 **Card tokenization (PAN → token)** | ✅ Implemented (surrogate token) | v1 |
-| 13 | 🏪 **Token vault (network tokens per merchant)** | 🔵 SD-57 model defined | v4 |
-| 14 | 🚨 **Fraud detection (rule-based trigger)** | ✅ Implemented (amount + MCC rules) | v1 |
+| 13 | 🏪 **Token vault (deterministic card token)** | ✅ Implemented (`cardEtokenProcedure`, SD-57) | v4 |
+| 14 | 🚨 **Fraud detection (rule-based trigger)** | ✅ Implemented (amount + MCC rules; `fds` provider) | v1 |
 | 15 | 🔍 **Fraud investigation: L1 search (QE equality)** | ✅ Implemented | v1 |
 | 16 | ⬆️ **Fraud escalation: L2 sensitive field reveal** | ✅ Implemented | v2 |
-| 17 | 📋 **Audit trail (per-case event log)** | ✅ Implemented | v2 |
+| 17 | 📋 **Audit trail (per-case + event-driven timeseries)** | ✅ Implemented (`fraudDiagnosisCaseEvents` + `businessProcessEvent`/`complianceProcessEvent`) | v2 |
 | 18 | ⚠️ **HRPC risk check (PEP, SIP, HNWI, sanctions)** | ✅ Implemented | v2 |
-| 19 | 🤖 **AI-assisted fraud pre-review** | 🔵 Model defined | v5 |
-| 20 | 🏬 **Merchant management (profile, MCC, limits)** | 🔵 SD-89 model defined | v4 |
-| 21 | 📦 **Payment order lifecycle (intent → settled)** | 🔵 SD-64 model defined | v4 |
+| 19 | 🤖 **AI-assisted fraud pre-review** | ✅ Implemented (`agentDraftDiagnosis`, Accept / Override) | v5 |
+| 20 | 🏬 **Merchant management (onboarding, KYB, SSO app)** | ✅ Implemented (external merchant app, `merchant_officer` review) | v2 |
+| 21 | 📦 **Payment order lifecycle (intent → settled)** | ✅ Implemented (`paymentOrderProcedure`, SD-64) | v4 |
 | 22 | 🔀 **Split payments (marketplace distribution)** | ❌ Out of scope | Not planned |
 | 23 | 💡 **Tips / gratuity** | ❌ Out of scope | Not planned |
-| 24 | 🔗 **Payment links / QR codes** | ❌ Out of scope | Not planned |
+| 24 | 🔗 **Payment links / hosted checkout** | ✅ Implemented (`paymentLinkRecord`, `checkoutSessionLog`) | v4 |
 | 25 | 📊 **Revenue analytics / BI reporting** | ❌ Out of scope | Not planned |
 | 26 | 🖥️ **POS physical terminal integration** | ⚠️ Channel enum exists (`pos`, `contactless`) | Not planned |
-| 27 | 🌐 **Open Banking / consent management** | 🔵 SD-36 stub defined | v3 stub |
-| 28 | 🔄 **Webhook delivery (settlement events)** | 🔵 Designed in gateway module | v4 |
+| 27 | 🌐 **Open Banking (AIS / PIS providers)** | ✅ Implemented (AISP account validation, PISP payment initiation, SD-193 hub) | v2 |
+| 28 | 🔄 **Webhook delivery (signed callbacks)** | ✅ Implemented (HMAC-signed, `merchantWebhookDeliveryLog`, CIBA ping/push) | v2 |
 | 29 | 🔑 **AWS KMS key management** | ✅ Implemented | v1 |
-| 30 | 🔒 **QE range queries (amount band search)** | 🔵 Model ready | v2 |
+| 30 | 🔒 **QE range queries (amount band search)** | 🔵 Model ready | later |
 | 31 | 🏷️ **Statement descriptor / transaction description** | ✅ Implemented (`cardTransactionDescription` + `cardTransactionNarrative`) | v1 |
 
 **Legend:**
@@ -133,12 +133,14 @@ This is the **core demo capability**. Everything here maps directly to a MongoDB
 | Capability | Status | Notes |
 |---|---|---|
 | JWT authentication (local, HS256) | ✅ | `customerAuthenticationAssessment` (SD-91). QE:equality on email |
-| 4 demo roles: customer, L1, L2, auditor | ✅ | Role extracted from JWT or `X-Demo-Role` header |
+| OAuth 2.0 / OIDC authorization server | ✅ | Confidential-client SSO (merchant app), discovery, id_token, userinfo, token revocation/introspection, JWKS |
+| 6 roles: customer, L1, L2, auditor, merchant_officer, manager | ✅ | Data-driven ACL (ADR-030): resource/action permissions in the `role` collection, resolved via `GET /api/v1/acl/effective`; role in the JWT, permissions are not |
+| Dual-auth (merchant = OAuth client) | ✅ | `dualAuth` middleware accepts a first-party session JWT or a merchant OAuth Bearer on shared modules (v23) |
 | Role-based field projection (L1 vs L2) | ✅ | `getDbForRole()` selects L1 or L2 QE client pool |
-| Escalation token for sensitive field reveal | ✅ | Short-lived UUID (TTL configurable), stored in-memory. `X-Escalation-Token` header |
-| MS Entra ID / OIDC integration | 🔵 | `authenticationDomain` collection designed; `msentra` entry pre-seeded (disabled) |
-| 2FA / MFA | ❌ | Production concern, not in demo scope |
-| Fund authorization (balance check) | ❌ | No core banking integration. Simulated authorization only |
+| Escalation token for sensitive field reveal | ✅ | Short-lived token; `X-Escalation-Token` header binds L2 sensitive access |
+| Passwordless / CIBA + WebAuthn | ✅ | CIBA backchannel login + browser-enrolled non-extractable keys (RS256/ES256); NIST AAL1 (v24/v25) |
+| MS Entra ID / external OIDC federation | 🔵 | `authenticationDomain` collection supports it; local OAuth/OIDC server is the implemented path |
+| Fund authorization (balance / funds gate) | ✅ | v17 funds-availability gate: atomic hold via the AIS provider + FX |
 
 ### 3.4 Transaction Lifecycle
 
@@ -180,33 +182,35 @@ This is the second core capability of the demo, and it is **fully implemented** 
 
 | Capability | Status | Notes |
 |---|---|---|
-| `paymentCardMandateStatus` field | 🔵 Model only | `active / cancelled / expired` |
-| `paymentCardConsentDateTime` field | 🔵 Model only | PCI DSS Req 3.1 + 3.7 |
-| `paymentCardMandateExpiryDate` field | 🔵 Model only | |
-| Mandate creation endpoint | ❌ | v4 scope |
-| Merchant-initiated transaction (MIT) | ⚠️ | `cardTransactionInitiationType: 'merchantInitiated'` enum exists; no MIT flow |
-| Token vault for network tokens | 🔵 | SD-57 `tokenVault` model defined; v4 scope |
+| `paymentCardMandateStatus` field | ✅ | `active / cancelled / expired` |
+| `paymentCardConsentDateTime` field | ✅ | PCI DSS Req 3.1 + 3.7 |
+| `paymentCardMandateExpiryDate` field | ✅ | Auto-purge trigger |
+| Recurring mandate creation (ACH SDD / SEPA SDD) | ✅ | `recurringMandateProcedure` (SD-66) + scheduler; `POST /gateway/transfers/mandates`, `run-due` (v17.1) |
+| Merchant-initiated transaction (MIT) | ⚠️ | `cardTransactionInitiationType: 'merchantInitiated'` enum exists; commission attribution via SD-65 (v18) |
+| Token vault (deterministic card token) | ✅ | `cardEtokenProcedure` (SD-57) |
 
 ### 3.7 Merchant Management
 
-Merchants exist in the demo as metadata on transactions (`cardTransactionMerchantName`, `cardTransactionMerchantCategoryCode`). A first-class `Merchant` entity is a v4 feature.
+Merchants are a **first-class actor** (v18): a standalone external merchant SSO app (Espresso Works) authenticates as an OAuth confidential client and operates on the shared capability modules (v23 dual-auth). Onboarding runs through a KYB review by a `merchant_officer`.
 
 | Capability | Status | Notes |
 |---|---|---|
 | Merchant name / MCC on transactions | ✅ | Plaintext fields on `cardTransactionLog` |
 | Merchant selector in Simulator checkout | ✅ | `GET /transactions/merchants` returns unique name+MCC pairs |
-| Merchant entity (profile, limits, settlement config) | 🔵 | SD-89 `merchantAgreement` model designed; v4 |
-| Merchant risk category (MCC risk profile) | 🔵 | v4 scope |
-| Merchant webhook delivery | 🔵 | v4 scope |
+| Merchant entity (agreement, OAuth client, KYB) | ✅ | `merchantAgreementProcedure` (SD-89) with `merchantAgreementKybCheck` BQ:Step |
+| External merchant SSO app | ✅ | OAuth 2.0 / OIDC confidential client, CIBA passwordless (v18 / v25) |
+| Merchant onboarding / approval (KYB review) | ✅ | `merchant_officer` reviews and approves/rejects applications |
+| Commission / fee attribution | ✅ | SD-65 fee on merchant-attributed transactions (v18) |
+| Merchant webhook delivery | ✅ | HMAC-signed, `merchantWebhookDeliveryLog` |
 
 ### 3.8 International Payments
 
 | Capability | Status | Notes |
 |---|---|---|
 | `cardTransactionAmount.currency` field (ISO 4217) | ✅ | Field present on all transaction records |
-| Multi-currency display | ⚠️ | UI formats amount + currency code; no conversion |
-| FX conversion engine | ❌ | Out of scope |
-| Cross-border routing logic | ❌ | Out of scope |
+| Multi-currency display | ✅ | UI formats amount + currency code |
+| FX conversion engine | ✅ | `currency-exchange` provider; used by the funds-availability gate (v17) |
+| Cross-border rails (SWIFT) | ✅ | SWIFT rail with correspondent surcharge (v17.1) |
 
 ### 3.9 Reporting and Analytics
 
@@ -228,15 +232,15 @@ A production payment gateway such as Stripe, Adyen, or Braintree covers a broade
 
 | Domain | Real Gateway Capability | This Demo | Gap |
 |---|---|---|---|
-| **Payment rails** | Card, ACH, SEPA, SWIFT, open banking, eWallet, BNPL | Card only | 6+ rails not covered |
-| **Authorization** | Real-time approval from acquirer / card network | Simulated (always authorized or declined by rule) | No real network integration |
-| **3DS / SCA** | 3D Secure 2.x, Strong Customer Authentication (PSD2) | Not implemented | Authentication scope |
+| **Payment rails** | Card, ACH, SEPA, SWIFT, open banking, eWallet, BNPL | Card + ACH / SEPA / SWIFT + open banking (AIS/PIS) | eWallet / BNPL not covered |
+| **Authorization** | Real-time approval from acquirer / card network | Provider-based (internal Module or external card-issuer provider via the hub) | No real network integration |
+| **3DS / SCA** | 3D Secure 2.x, Strong Customer Authentication (PSD2) | Partial: CIBA passwordless + WebAuthn (NIST AAL1); dynamic linking deferred | No 3DS protocol; SCA authorization link pending |
 | **Tokenization** | Network tokens (Visa Token Service, Mastercard MDES) | Surrogate `tok_<uuid>` only | No network token protocol |
 | **Settlement** | Daily batch settlement to merchant bank account | Status field only | No settlement engine |
 | **Refunds / disputes** | Full refund API, chargeback workflow, issuer communication | Status field only | No refund endpoint |
 | **Fraud scoring** | Real-time ML scoring, velocity rules, device fingerprint | Amount + MCC rule trigger | No ML model, no device signals |
 | **Compliance programs** | PCI DSS audit support, GDPR, CCPA, PSD2 | PCI DSS architecture reference | Regulatory reference only |
-| **Merchant onboarding** | KYC, underwriting, MCC assignment, settlement schedule | Seed data only | No onboarding workflow |
+| **Merchant onboarding** | KYC, underwriting, MCC assignment, settlement schedule | KYB review + approval workflow (`merchant_officer`), external SSO app | No underwriting / settlement scheduling |
 | **Reporting** | Revenue dashboards, reconciliation reports, tax exports | Fraud + audit dashboards only | No financial reporting |
 | **Scalability** | Multi-region, active-active, 99.99% SLA | Single-region demo cluster | Not a performance benchmark |
 
@@ -269,13 +273,20 @@ BIAN (Banking Industry Architecture Network) provides the standard vocabulary fo
 | Card Transaction | SD-254 | `cardTransactionLog` | ✅ Implemented | v1 |
 | Fraud Diagnosis | SD-83 | `fraudDiagnosisCase`, `fraudDiagnosisCaseEvents` | ✅ Implemented | v1+v2 |
 | Customer Credit Rating | SD-60 | `customerCreditRatingState` | ✅ Implemented (HRPC) | v2 |
-| Consent Agreement | SD-36 | `consentAgreement`, `consentAccessLog` | 🔵 Stub defined | v3 |
-| Merchant Relations | SD-89 | `merchantAgreement` | 🔵 Model defined | v4 |
-| Payment Order | SD-64 | `paymentOrder` | 🔵 Model defined | v4 |
-| Payment Execution | SD-65 | *(service layer)* | 🔵 Designed | v4 |
-| Card Etoken | SD-57 | `tokenVault` | 🔵 Model defined | v4 |
+| Merchant Relations | SD-89 | `merchantAgreementProcedure` | ✅ Implemented (KYB, OAuth client, SSO app) | v2 |
+| Payment Order | SD-64 | `paymentOrderProcedure`, `checkoutSessionLog`, `paymentLinkRecord` | ✅ Implemented | v4 |
+| Card Authorization | SD-15 | `cardAuthorizationRecord` | ✅ Implemented | v4 |
+| Card Etoken (token vault) | SD-57 | `cardEtokenProcedure` | ✅ Implemented | v4 |
+| Account Information (AIS) | SD-36 | `payoutAccountArrangement`, `balanceCreditLog` | ✅ Implemented (funds gate, AISP) | v2 |
+| Payment Execution | SD-65 | `paymentExecutionProcedure` | ✅ Implemented (bank transfers, commission) | v2 |
+| Payment Initiation | SD-66 | `payoutAccountArrangement`, `counterpartyArrangement`, `recurringMandateProcedure` | ✅ Implemented (PISP, mandates) | v2 |
+| Fraud Evaluation | SD-63 | *(provider: `fds`)* | ✅ Implemented (real-time scoring) | v2 |
+| Suspicious Activity Analysis | SD-99 | *(provider: `aml`)* | ✅ Implemented (AML monitoring) | v2 |
+| Party Authentication (passwordless) | SD-91 / SD-16 | `partyEnrolledCredential`, `partyBackchannelAuthentication` | ✅ Implemented (CIBA / WebAuthn) | v2 |
+| External Provider Arrangements | SD-193 | `externalProviderArrangement`, `capabilityModuleConfiguration` | ✅ Implemented (Integration Hub) | v2 |
+| Consent Agreement (Open Banking TPP) | SD-36 | `consentAgreement`, `consentAccessLog` | 🔵 Stub (OAuth consent uses `partyAuthConsent`) | later |
 
-**Out of scope BIAN SDs** (not planned in any iteration): Current Account (SD-12), Savings Account (SD-39), Credit Facility (SD-47), Mortgage Loan (SD-47), Insurance (SD-74), Trade Finance (SD-58), and others. This demo is scoped to the card payment and fraud investigation chain only.
+**Out of scope BIAN SDs** (not planned in any iteration): Current Account (SD-12), Savings Account (SD-39), Credit Facility (SD-47), Mortgage Loan (SD-47), Insurance (SD-74), Trade Finance (SD-58), and others. This demo is scoped to the card payment, bank transfer, and fraud investigation chain.
 
 ---
 

@@ -67,7 +67,7 @@ Layer 3 (App API)   → Service layer detects Binary fields and omits them from 
 
 | Dimension | Assessment |
 |---|---|
-| Schema | BIAN-compliant; 7 collections total (−2 vs Option A) |
+| Schema | BIAN-compliant; **7 QE-encrypted collections** (`party`, `cardTransactionLog`, `customerAgreementProcedure`, `paymentCardManagement`, `customerAuthenticationAssessment`, `payoutAccountArrangement`, `paymentExecutionProcedure`) within a ~35-collection database |
 | Encryption | QE:equality for searchable fields; QE:none for sensitive PII (random cipher, non-searchable) |
 | RBAC | Atlas collection-level + QE tier differentiated by connection pool |
 | Audit logging | Two distinct DB users (pci_l1, pci_l2) → Atlas audit log shows which tier accessed what |
@@ -84,17 +84,24 @@ Layer 3 (App API)   → Service layer detects Binary fields and omits them from 
 
 | Field | Collection | QE Type | DEK | Searchable |
 |---|---|---|---|---|
-| `partyEmailAddress` | `party` | equality | `DEK-email` | Yes |
-| `partyMobilePhoneNumber` | `party` | equality | `DEK-phone` | Yes |
-| `customerAgreementReference` | `customerAgreementProcedure` | equality | `DEK-accRef` | Yes |
-| `customerAgreementResidentialAddress` | `customerAgreementProcedure` | **none** | `DEK-addr` | No |
-| `governmentIdentificationReference` | `customerAgreementProcedure` | **none** | `DEK-govId` | No |
-| `customerAgreementRiskNotes` | `customerAgreementProcedure` | **none** | `DEK-risk` | No |
-| `cardTransactionAccountReference` | `cardTransactionLog` | equality | `DEK-txAccRef` | Yes |
-| `rawGatewayPayload` | `cardTransactionLog` | **none** | `DEK-gateway` | No |
-| `processorTransactionMetadata` | `cardTransactionLog` | **none** | `DEK-meta` | No |
-| `paymentCardExpirationDate` | `paymentCardManagement` | equality | `DEK-expiry` | Yes |
-| `customerAuthenticationEmailAddress` | `customerAuthenticationAssessment` | equality | `DEK-authEmail` | Yes |
+| `partyEmailAddress` | `party` | equality | `DEK-party-email` | Yes |
+| `partyMobilePhoneNumber` | `party` | equality | `DEK-party-phone` | Yes |
+| `partyPostalAddress` | `party` | **none** | `DEK-party-address` | No |
+| `partyDateOfBirth` | `party` | **none** | `DEK-party-dob` | No |
+| `customerAgreementReference` | `customerAgreementProcedure` | equality | `DEK-customer-account-ref` | Yes |
+| `customerAgreementResidentialAddress` | `customerAgreementProcedure` | **none** | `DEK-customer-address` | No |
+| `governmentIdentificationReference` | `customerAgreementProcedure` | **none** | `DEK-customer-gov-id` | No |
+| `customerAgreementRiskNotes` | `customerAgreementProcedure` | **none** | `DEK-customer-risk-notes` | No |
+| `cardTransactionAccountReference` | `cardTransactionLog` | equality | `DEK-tx-account-ref` | Yes |
+| `rawGatewayPayload` | `cardTransactionLog` | **none** | `DEK-tx-raw-payload` | No |
+| `processorTransactionMetadata` | `cardTransactionLog` | **none** | `DEK-tx-processor-meta` | No |
+| `paymentCardExpirationDate` | `paymentCardManagement` | **none** | `DEK-card-expiry` | No |
+| `customerAuthenticationEmailAddress` | `customerAuthenticationAssessment` | equality | `DEK-auth-email` | Yes |
+| `payoutAccountIban` | `payoutAccountArrangement` | **none** | `DEK-payout-iban` | No |
+| `payoutAccountRoutingNumber` | `payoutAccountArrangement` | **none** | `DEK-payout-routing` | No |
+| `destinationIban` | `paymentExecutionProcedure` | **none** | `DEK-exec-dest-iban` | No |
+
+> `paymentCardExpirationDate` is **QE:none** (retrieval-only, not searchable). The bank-data fields (`payoutAccountIban`, `payoutAccountRoutingNumber`, `destinationIban`) and `party` DOB/address are protected under **GDPR Art. 32 / PSD2**, not PCI. All QE:none fields are Level 2 only.
 
 ### 3.2 QE Tier (Connection Pool) Architecture
 

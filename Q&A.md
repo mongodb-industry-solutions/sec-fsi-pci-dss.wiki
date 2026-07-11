@@ -299,7 +299,7 @@ Someone does hold the PAN, but it is the token vault operated by the PSP or paym
 #### **21. The demo mentions "save card" as a future feature. How should recurring payment / saved card be implemented to be PCI DSS compliant?**
 
 **Answer:**
-Save card for recurring payment is a v4 feature in this demo (not yet implemented). The current architecture already has the correct foundation; v4 needs four additions to existing collections and one new endpoint scope.
+Save card and recurring payment are now **implemented** (card mandate fields on `paymentCardManagement`; recurring Direct Debit mandates as `recurringMandateProcedure`, SD-66, in v17.1). The design below is how it is done, PCI DSS compliant, using additions to existing collections plus the mandate collection; no separate per-card mandate document is needed.
 
 **What to store per saved card:**
 
@@ -324,13 +324,13 @@ The save-card step must present an explicit consent checkbox and record the `car
 Only the payment processing service should be able to initiate a new charge with a stored token. The fraud investigation system, analytics, and Level 1 and Level 2 analysts must not have access to the recurring charge endpoint. In this demo's RBAC model, that endpoint needs a distinct authorization scope separate from investigation roles.
 
 **3. Periodic purge of unused stored cards (Req 3.7):**
-Stored card data must be deleted when the customer cancels the mandate, when the card expires and no replacement token is received, or when the agreed retention period ends. The `paymentCardQE` collection needs a `mandateStatus` field and a scheduled cleanup job.
+Stored card data must be deleted when the customer cancels the mandate, when the card expires and no replacement token is received, or when the agreed retention period ends. The `paymentCardManagement` collection needs a `mandateStatus` field and a scheduled cleanup job.
 
 **4. Token lifecycle and automatic card update:**
 Network tokens issued by Visa Token Service or Mastercard MDES can auto-update when the underlying physical card is reissued. This is handled by Visa Account Updater (VAU) and Mastercard Automatic Billing Updater (ABU). The PSP manages this transparently; the bank stores the same `paymentCardReference` and it remains valid even after the physical card number changes.
 
 **What v4 needs to add:**
-`cardholderConsentTimestamp` and `mandateStatus` in `paymentCardQE`, a `preferredPaymentCardReference` link in `customerAgreementQE`, a `cardTransactionInitiationType` field in `cardTransactionQE`, and the charge-trigger endpoint with a restricted RBAC scope. See Q22 for how these map to BIAN (Banking Industry Architecture Network) Service Domains.
+`cardholderConsentTimestamp` and `mandateStatus` in `paymentCardManagement`, a `preferredPaymentCardReference` link in `customerAgreementProcedure`, a `cardTransactionInitiationType` field in `cardTransactionLog`, and the charge-trigger endpoint with a restricted RBAC scope. See Q22 for how these map to BIAN (Banking Industry Architecture Network) Service Domains.
 
 ---
 
@@ -439,13 +439,15 @@ Role decision matrix:
 └──────────────────────────┴────────────────────────┴─────────────────────────────────┘
 ```
 
+> **As implemented today:** the `X-Demo-Role` header shown in the diagrams above was an early demo shortcut and has been **removed**. Authentication is now real: a first-party session JWT (HS256) or a merchant OAuth Bearer (RS256) via the `dualAuth` middleware, with permissions resolved from the data-driven ACL (`GET /api/v1/acl/effective`), not from a role header. The **`X-Escalation-Token`** header is still the mechanism that unlocks L2 sensitive (QE:none) fields. Treat the sequence diagrams as the conceptual model; the role now comes from the verified token, never from a client header.
+
 **Implementation location in this demo:**
 
 - Token store: `backend/src/vendors/security/escalationTokens.ts`
-- Role extraction: `backend/src/vendors/middleware/rbac.ts` → `extractDemoRole()`
+- Auth + role: `backend/src/vendors/middleware/auth.ts` (JWT / OAuth) + `rbac.ts` (ACL context)
 - Access gate: `backend/src/modules/customer/services/customerAgreement.service.ts` → `buildResponse()`
 - Audit event: `backend/src/modules/fraud/services/fraudDiagnosis.service.ts` → `appendAuditEvent()`
-- Token generation (FR-v2-11, next sprint): `POST /api/v1/fraud/:id/escalate/approve`
+- Escalation approval: `POST /api/v1/fraud/:id/escalate/approve`
 
 ---
 
@@ -458,13 +460,13 @@ The save card feature does not require a new BIAN Service Domain. In the BIAN mo
 
 | Action | BIAN Service Domain | Collection | Field additions |
 |---|---|---|---|
-| Customer saves a card as preferred payment method | Payment Card (SD-88) | `paymentCardQE` | `isPreferredPaymentMethod`, `mandateStatus`, `cardholderConsentTimestamp`, `mandateExpiryDate` |
-| Customer grants consent for future charges | Customer Agreement (SD-53) | `customerAgreementQE` | `preferredPaymentCardReference` (link to the saved card) |
-| Recurring charge is executed | Card Transaction (SD-254) | `cardTransactionQE` | `cardTransactionInitiationType` (`customerInitiated` / `merchantInitiated`) |
+| Customer saves a card as preferred payment method | Payment Card (SD-88) | `paymentCardManagement` | `isPreferredPaymentMethod`, `mandateStatus`, `cardholderConsentTimestamp`, `mandateExpiryDate` |
+| Customer grants consent for future charges | Customer Agreement (SD-53) | `customerAgreementProcedure` | `preferredPaymentCardReference` (link to the saved card) |
+| Recurring charge is executed | Card Transaction (SD-254) | `cardTransactionLog` | `cardTransactionInitiationType` (`customerInitiated` / `merchantInitiated`) |
 
 In BIAN terms: saving a card activates a "recurring payment instrument" behavior on the Payment Card service domain. The consent is a qualifier on the Customer Agreement service domain. Merchant-initiated charges are a subtype of Card Transaction.
 
-This means v4 save card is three field extensions across existing collections with no new collection needed. The mandate is expressed through the link between `customerAgreementQE.preferredPaymentCardReference` and `paymentCardQE.mandateStatus`, not through a separate mandate document.
+Save-card is a set of field extensions across existing collections (no new collection needed): the card mandate is expressed through the link between `customerAgreementProcedure.preferredPaymentCardReference` and `paymentCardManagement.mandateStatus`. Recurring bank-transfer mandates are the exception and do use a dedicated `recurringMandateProcedure` collection (SD-66).
 
 **Why `cardTransactionInitiationType` also matters for compliance:**
-Under Visa and Mastercard rules, merchant-initiated transactions have a different authorization flow than customer-initiated ones: they do not require CVV re-entry, they reference the stored consent instead, and they carry a specific network flag that affects interchange rates and chargeback rules. Storing this field in `cardTransactionQE` makes the transaction type explicit to any downstream compliance, fraud analysis, or dispute resolution system.
+Under Visa and Mastercard rules, merchant-initiated transactions have a different authorization flow than customer-initiated ones: they do not require CVV re-entry, they reference the stored consent instead, and they carry a specific network flag that affects interchange rates and chargeback rules. Storing this field in `cardTransactionLog` makes the transaction type explicit to any downstream compliance, fraud analysis, or dispute resolution system.

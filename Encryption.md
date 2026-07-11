@@ -13,7 +13,7 @@ The platform uses **two distinct crypto systems** that share the same master key
 
 | Mechanism | Protects | Where | Managed by |
 |---|---|---|---|
-| **Queryable Encryption (QE)** | PII & sensitive fields **at rest** in MongoDB (email, phone, account reference, address, government ID, gateway payload, card expiry) | MongoDB collections | The MongoDB driver (automatic encryption) |
+| **Queryable Encryption (QE)** | PII & sensitive fields **at rest** in MongoDB (email, phone, account reference, address, date of birth, government ID, gateway payload, card expiry, and bank data: payout IBAN/routing and destination IBAN) | MongoDB collections | The MongoDB driver (automatic encryption) |
 | **CHD envelope** | Cardholder data (**PAN / CVV / expiry**) **in transit** on the internal event bus | The opaque `chd` token on bus events | The application (`AES-256-GCM`, `node:crypto`) |
 
 PAN/CVV are **never** stored in MongoDB and are **never** placed in QE — they only cross the bus encrypted, just-in-time, on the way to the card issuer (PCI DSS Req 3.2: no sensitive authentication data stored).
@@ -42,21 +42,21 @@ CMK / Master Key            ← lives in the KMS; never encrypts data directly
 
 Source: `backend/src/vendors/encryption/kms.ts`
 
-The KMS provider is chosen by the `KMS_PROVIDER` environment variable:
+The KMS provider is chosen by the `PSP_KMS_PROVIDER` environment variable (a legacy `KMS_PROVIDER` is still read as a fallback):
 
 ### Local (offline demo — default)
 ```bash
-KMS_PROVIDER=local
-KMS_LOCAL_MASTER_KEY=<96-byte base64 key>
+PSP_KMS_PROVIDER=local
+PSP_KMS_LOCAL_MASTER_KEY=<96-byte base64 key>
 ```
 A **96-byte** local master key (the size MongoDB QE requires for the `local` provider). Generate it with:
 ```bash
-npm run generate:key   # → backend/bin/generate-key.ts → randomBytes(96).toString('base64')
+npm run setup:key:master   # → backend/bin/seed-generate-key.ts → randomBytes(96).toString('base64')
 ```
 
 ### AWS KMS (production)
 ```bash
-KMS_PROVIDER=aws
+PSP_KMS_PROVIDER=aws
 AWS_CMK_ARN=arn:aws:kms:...:key/...
 AWS_REGION=...
 AWS_ACCESS_KEY_ID=...
@@ -77,12 +77,12 @@ Source: `backend/src/vendors/encryption/keyVault.ts`
 - DEKs are stored in the **key vault**: `encryption.__keyVault`, each one wrapped by the CMK.
 - DEKs are created with `ClientEncryption.createDataKey(provider, { masterKey, keyAltNames: ['DEK-...'] })` and looked up by their **`keyAltNames`** alias — so provisioning is **idempotent** (re-running setup reuses existing keys, never duplicates them).
 
-The DEKs are organised into two **access tiers**:
+The DEKs are organised into two **access tiers** (**16 DEKs total**: 5 lookup + 11 sensitive):
 
 | Tier | DEK aliases | Backs | Audience |
 |---|---|---|---|
 | **Lookup** (QE:equality) | `DEK-tx-account-ref`, `DEK-party-email`, `DEK-party-phone`, `DEK-customer-account-ref`, `DEK-auth-email` | searchable encrypted fields | All authenticated analyst roles (L1+) |
-| **Sensitive** (QE:none) | `DEK-tx-raw-payload`, `DEK-tx-processor-meta`, `DEK-customer-address`, `DEK-customer-gov-id`, `DEK-customer-risk-notes`, `DEK-card-expiry` | retrieval-only sensitive fields | L2 Investigator (with escalation token) + Security Auditor |
+| **Sensitive** (QE:none) | `DEK-tx-raw-payload`, `DEK-tx-processor-meta`, `DEK-customer-address`, `DEK-customer-gov-id`, `DEK-customer-risk-notes`, `DEK-card-expiry`, `DEK-party-address`, `DEK-party-dob`, `DEK-payout-iban`, `DEK-payout-routing`, `DEK-exec-dest-iban` | retrieval-only sensitive fields (high-sensitivity PII, CHD, and GDPR/PSD2 bank data) | L2 Investigator (with escalation token) + Security Auditor |
 
 Provisioning (`backend/src/vendors/setup/provisionDEKs.ts`) first creates a **unique index** on `keyAltNames` in the vault, then calls `provisionDataEncryptionKeys()` which `getOrCreate`s each named DEK.
 
@@ -106,19 +106,23 @@ Each encrypted collection declares an `encryptedFields.fields[]` map. Every fiel
 Two field categories:
 
 - **QE:equality** (has `queries`) — **searchable while encrypted**. The driver encrypts the query value with the field's DEK and matches it against the encrypted index, so the server never sees plaintext. Examples: `partyEmailAddress`, `partyMobilePhoneNumber`, `cardTransactionAccountReference`, `customerAgreementReference`, `customerAuthenticationEmailAddress`.
-- **QE:none** (no `queries`) — **retrieval-only**, not searchable. Examples: `rawGatewayPayload`, `processorTransactionMetadata`, `customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`, `paymentCardExpirationDate`.
+- **QE:none** (no `queries`) — **retrieval-only**, not searchable. Examples: `rawGatewayPayload`, `processorTransactionMetadata`, `customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`, `paymentCardExpirationDate`, `partyPostalAddress`, `partyDateOfBirth`, `payoutAccountIban`, `payoutAccountRoutingNumber`, `destinationIban`.
 
 ### Encrypted collections & their fields
 
+There are **7 QE-encrypted collections** (5 QE:equality search keys, 11 QE:none fields):
+
 | Collection (BIAN SD) | QE:equality (lookup) | QE:none (sensitive) |
 |---|---|---|
-| `party` (SD-13) | `partyEmailAddress`, `partyMobilePhoneNumber` | — |
+| `party` (SD-13) | `partyEmailAddress`, `partyMobilePhoneNumber` | `partyPostalAddress`, `partyDateOfBirth` |
 | `cardTransactionLog` (SD-254) | `cardTransactionAccountReference` | `rawGatewayPayload`, `processorTransactionMetadata` |
 | `customerAgreementProcedure` (SD-53) | `customerAgreementReference` | `customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes` |
 | `paymentCardManagement` (SD-88) | — | `paymentCardExpirationDate` |
 | `customerAuthenticationAssessment` (SD-91) | `customerAuthenticationEmailAddress` | — |
+| `payoutAccountArrangement` (SD-66) | — | `payoutAccountIban`, `payoutAccountRoutingNumber` |
+| `paymentExecutionProcedure` (SD-65) | — | `destinationIban` |
 
-> The card **token** (`paymentCardReference`) is intentionally **not** in QE — a network token is not cardholder data under PCI DSS v4.0.
+> The card **token** (`paymentCardReference`) is intentionally **not** in QE, a network token is not cardholder data under PCI DSS v4.0. The `party` date of birth / postal address and the `payoutAccountArrangement` / `paymentExecutionProcedure` bank fields (IBAN, routing, destination IBAN) are bank data under **GDPR Art. 32 / PSD2**, not PCI-scoped card data; they are QE:none, Level 2 only.
 
 ### Two tiers from the same DEKs
 
@@ -214,7 +218,7 @@ Independent of QE, but shares the same master-key surface:
 
 ## 10. Key lifecycle & operations
 
-- **Provisioning**: `npm run generate:key` (local) → `npm run setup:db` creates Atlas roles/users, provisions DEKs (one per field, reused by alias), creates encrypted collections, then indexes. Orchestrated by `backend/src/vendors/setup/index.ts`.
+- **Provisioning**: `npm run setup:key:master` (local) → `npm run setup:db` creates Atlas roles/users, provisions DEKs (one per field, reused by alias), creates encrypted collections, then indexes. Orchestrated by `backend/src/vendors/setup/index.ts`.
 - **Rotation**: rotate the CMK in the KMS (AWS) and re-wrap DEKs; DEKs themselves can be rotated by re-keying the vault. The application contract (encrypted-fields maps) is unchanged.
 - **Backup**: the key vault (`encryption.__keyVault`) holds the wrapped DEKs — back it up with the CMK reference; ciphertext is meaningless without the CMK.
 
@@ -224,14 +228,15 @@ Independent of QE, but shares the same master-key surface:
 
 | Variable | Purpose |
 |---|---|
-| `KMS_PROVIDER` | `local` or `aws` |
-| `KMS_LOCAL_MASTER_KEY` | 96-byte base64 master key (local KMS) |
-| `AWS_CMK_ARN`, `AWS_REGION` | AWS KMS customer master key |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS credentials |
+| `PSP_KMS_PROVIDER` | `local` or `aws` (legacy `KMS_PROVIDER` still read as fallback) |
+| `PSP_KMS_LOCAL_MASTER_KEY` | 96-byte base64 master key (local KMS) |
+| `AWS_CMK_ARN`, `AWS_REGION` | AWS KMS customer master key (unprefixed) |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | AWS credentials (unprefixed) |
 | `MONGODB_URI` | base/fallback connection string + DEK provisioning |
 | `MONGODB_URI_LEVEL1`, `MONGODB_URI_LEVEL2` | per-tier connection strings (Atlas RBAC) |
-| `MONGODB_DB_NAME` | application database name (e.g. `pcidb`) |
+| `MONGODB_DB_NAME` | application database name (e.g. `fsi-psp-leafy-pay-store`) |
 | `MONGODB_CRYPT_SHARED_LIB_PATH` | path to `mongo_crypt_v1` shared library |
+| `PSP_KMS_KEY_VAULT_URI`, `PSP_KMS_KEY_VAULT_DATABASE`, `PSP_KMS_KEY_VAULT_COLLECTION` | key-vault location overrides (default `encryption.__keyVault`) |
 
 ---
 

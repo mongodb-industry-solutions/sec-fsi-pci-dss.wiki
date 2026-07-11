@@ -6,32 +6,32 @@
 - 🟢 Node.js 20 LTS or higher
 - 🐳 Docker + Docker Compose
 - 🍃 MongoDB Atlas cluster (M10 or higher; free tier does not support Queryable Encryption)
-- 🔑 AWS KMS key **or** `KMS_PROVIDER=local` for offline development (see §1)
+- 🔑 AWS KMS key **or** `PSP_KMS_PROVIDER=local` for offline development (see §1)
+
+The stack runs **three services**: the backend API (port 8081), the PSP frontend portal (port 8080), and the external merchant app (port 8082).
 
 ---
 
 ## 1. ⚙️ Configure Environment
 
-Copy the example file and fill in your values:
+The repository already ships a committed `.env` at the root. Open it and set your values in place (there is no `.env.example`). Application variables use the `PSP_` prefix; only `MONGODB_*`, `AWS_*`, `NODE_ENV`, `HOST`, `PORT` and `NEXT_PUBLIC_*` are unprefixed.
 
-```bash
-cp .env.example .env
-```
-
-Open `.env` and set at minimum:
+Set at minimum:
 
 | Variable | Required | Notes |
 |---|---|---|
 | `MONGODB_URI` | Yes | Atlas connection string (`mongodb+srv://...`) |
-| `MONGODB_DB_NAME` | Yes | e.g. `pci_dss_demo` |
-| `KMS_PROVIDER` | Yes | `aws` (default) or `local` (offline dev) |
-| `KMS_LOCAL_MASTER_KEY` | When `KMS_PROVIDER=local` | Generate: `node -e "require('crypto').randomBytes(96).toString('base64')"` |
-| `AWS_ACCESS_KEY_ID` | When `KMS_PROVIDER=aws` | IAM user with KMS Decrypt permission |
-| `AWS_SECRET_ACCESS_KEY` | When `KMS_PROVIDER=aws` | (same IAM user as above) |
-| `AWS_CMK_ARN` | When `KMS_PROVIDER=aws` | ARN of your Customer Master Key |
-| `AWS_REGION` | When `KMS_PROVIDER=aws` | e.g. `us-east-1` |
-| `JWT_SECRET` | Yes | Generate: `node -e "require('crypto').randomBytes(32).toString('hex')"` |
-| `NEXT_PUBLIC_API_URL` | Yes | `http://localhost:3001` for local dev |
+| `MONGODB_DB_NAME` | Yes | e.g. `fsi-psp-leafy-pay-store` |
+| `PSP_KMS_PROVIDER` | Yes | `aws` or `local` (offline dev) |
+| `PSP_KMS_LOCAL_MASTER_KEY` | When `PSP_KMS_PROVIDER=local` | Generate with `npm run setup:key:master` (see below) |
+| `AWS_ACCESS_KEY_ID` | When `PSP_KMS_PROVIDER=aws` | IAM user with KMS Decrypt permission |
+| `AWS_SECRET_ACCESS_KEY` | When `PSP_KMS_PROVIDER=aws` | (same IAM user as above) |
+| `AWS_CMK_ARN` | When `PSP_KMS_PROVIDER=aws` | ARN of your Customer Master Key |
+| `AWS_REGION` | When `PSP_KMS_PROVIDER=aws` | e.g. `us-east-1` |
+| `PSP_JWT_SECRET` | Yes | Generate: `node -e "require('crypto').randomBytes(32).toString('hex')"` |
+| `PSP_OAUTH_KEY_PROVIDER` + `backend/keys/` | Yes (auth/CIBA) | RS256 OAuth signing keys; generate with `npm run setup:key:rsa` |
+| `NEXT_PUBLIC_PSP_URL_BACKEND_PUBLIC` | Yes | Browser-facing backend URL, e.g. `http://localhost:8081` |
+| `PSP_MERCHANT_*` | For the merchant app | Merchant OAuth client id/secret, PSP URLs (see `merchant/` env) |
 
 ### 🔐 MongoDB QE Shared Library (`crypt_shared`)
 
@@ -61,24 +61,26 @@ MONGODB_CRYPT_SHARED_LIB_PATH=/usr/lib/mongo_crypt_v1.so
 
 ### 🔑 Local KMS (no AWS required)
 
-Use the built-in generator,  it produces the correct 96-byte key in a single command:
+Use the built-in generator, it produces the correct 96-byte key in a single command:
 
 ```bash
-npm run setup:key
+npm run setup:key:master
 ```
 
 The command prints the exact line ready to paste into your `.env`:
 
 ```
-KMS_LOCAL_MASTER_KEY=YKwocS2+PYvY...  ← copy this line
+PSP_KMS_LOCAL_MASTER_KEY=YKwocS2+PYvY...  ← copy this line
 ```
 
 Then set:
 
 ```bash
-KMS_PROVIDER=local
-KMS_LOCAL_MASTER_KEY=<paste the generated value>
+PSP_KMS_PROVIDER=local
+PSP_KMS_LOCAL_MASTER_KEY=<paste the generated value>
 ```
+
+For the OAuth/OIDC + CIBA signing keys, run `npm run setup:key:rsa` (writes to `backend/keys/`).
 
 ---
 
@@ -86,7 +88,7 @@ KMS_LOCAL_MASTER_KEY=<paste the generated value>
 
 ```bash
 npm run setup
-# Installs root + frontend + backend node_modules
+# Installs root + frontend + backend + merchant node_modules
 ```
 
 ---
@@ -107,13 +109,13 @@ npm run setup:seed   # Inserts synthetic BIAN-compliant demo data (idempotent)
 ```bash
 # Option A: Development mode with hot reload (recommended)
 npm run dev
-# Starts backend on :3001 and frontend on :3000 concurrently
+# Starts three services concurrently: backend :8081, PSP frontend :8080, merchant app :8082
 
 # Option B: Docker Compose (full containerised stack)
 docker compose up
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to view the demo.
+Open [http://localhost:8080](http://localhost:8080) for the PSP portal, and [http://localhost:8082](http://localhost:8082) for the merchant app.
 
 ---
 
@@ -245,23 +247,27 @@ Before merging or releasing, confirm:
 
 | Command | Description |
 |---|---|
-| `npm run setup` | Install root + frontend + backend dependencies |
-| `npm run setup:key` | **Generate a 96-byte `KMS_LOCAL_MASTER_KEY`** for offline/local KMS |
+| `npm run setup` | Install root + frontend + backend + merchant dependencies |
+| `npm run setup:key:master` | **Generate a 96-byte `PSP_KMS_LOCAL_MASTER_KEY`** for offline/local KMS |
+| `npm run setup:key:rsa` | Generate the OAuth/OIDC + CIBA RS256 signing keys (`backend/keys/`) |
 | `npm run setup:db` | Create QE collections, provision DEKs and indexes |
+| `npm run setup:db:drop` | Drop the demo collections (destructive; use before a clean re-setup) |
+| `npm run setup:check` | Validate the database/setup |
 | `npm run setup:seed` | Insert synthetic demo data (auto-generates JSON files if missing; idempotent) |
-| `npm run setup:data` | Re-generate fresh JSON seed data files via `bin/generate.ts` (use before re-seeding with new data). Note: manual files (`authDomains.json`, `customerCreditRatings.json`) are never overwritten. |
-| `npm run dev` | Start frontend and backend concurrently (hot reload) |
-| `npm run dev:frontend` | Start only the Next.js frontend (:3000) |
-| `npm run dev:backend` | Start only the Fastify API (:3001) |
-| `npm run build` | Build frontend and backend for production |
-| `npm run test` | Run unit + integration tests (Vitest) |
-| `npm run test:unit` | Unit tests only  -  no Atlas required |
-| `npm run test:integration` | Integration tests  -  requires `TEST_MONGODB_URI` |
+| `npm run setup:generate` | Re-generate fresh JSON seed data files (use before re-seeding with new data). Manual files (`authDomains.json`, `customerCreditRatings.json`) are never overwritten. |
+| `npm run setup:integrity-issues` | Seed deliberate integrity-issue fixtures |
+| `npm run dev` | Start backend, PSP frontend and merchant app concurrently (hot reload) |
+| `npm run dev:frontend` | Start only the PSP frontend (:8080) |
+| `npm run dev:backend` | Start only the Fastify API (:8081) |
+| `npm run dev:merchant` | Start only the merchant app (:8082) |
+| `npm run build` | Build frontend, backend and merchant for production |
+| `npm run test` | Run unit + integration + e2e |
+| `npm run test:ci` | Run unit + integration (no e2e) |
+| `npm run test:unit` | Unit tests only (Vitest), no Atlas required |
+| `npm run test:integration` | Integration tests (Vitest), requires `TEST_MONGODB_URI` |
 | `npm run test:e2e` | Playwright E2E tests |
-| `npm run test:e2e:ui` | Playwright interactive UI mode |
-| `npm run test:e2e:debug` | Playwright debug mode |
-| `npm run test:watch` | Vitest watch mode |
-| `npm run type-check` | TypeScript type check (no emit) |
+| `npm run deploy` / `deploy:docker` / `deploy:kube` | Deploy (Kubernetes via `tools/kube.ts`, or docker compose) |
+| `npm run type-check` | TypeScript type check (backend + frontend, no emit) |
 
 ---
 
@@ -290,8 +296,8 @@ The demo ships with a lightweight data-administration panel at `/admin` for mana
 Access is gated by two environment variables in `.env`:
 
 ```bash
-ADM_USER=admin          # admin username
-ADM_PASS=<sha256-hash>  # SHA-256 hash of the admin password
+PSP_ADM_USER=admin          # admin username
+PSP_ADM_PASS=<sha256-hash>  # SHA-256 hash of the admin password
 ```
 
 Generate the hash for your chosen password:

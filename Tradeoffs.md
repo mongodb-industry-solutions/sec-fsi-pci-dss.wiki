@@ -156,7 +156,7 @@ SD-16 is an identity verification SD. It asserts that a party is who they claim 
 Open Banking consent-scoped access adds a third lookup step for TPP (Third-Party Provider) requests:
 
 ```
-Step 1: Validate OAuth 2.0 / FAPI token (v4+) or X-Service-Credential header (v3)
+Step 1: Validate the OAuth 2.0 / OIDC access token (now implemented)
         → verify consent is active and not expired (~5ms, in-process)
 
 Step 2: QE equality search on party or customerAgreementProcedure
@@ -170,7 +170,7 @@ Step 4: Return filtered response
 
 **Consent revocation latency:** Revoking a consent grant sets `consentStatus: 'revoked'` in `consentAgreement`. Because step 1 checks this field on every request, revocation takes effect on the next API call. There is no token TTL lag. This is a stronger guarantee than OAuth 2.0 token expiry alone.
 
-**Future DEK-per-consent scope:** In v4+, a `DEK-consent-<scope>` can be issued per customer consent grant. Revoking a consent grant means revoking the DEK in AWS KMS: the TPP can no longer decrypt previously authorized fields, even from cached Atlas ciphertext. This is the cryptographic revocation guarantee referenced in the Open Finance readiness section of `architecture.md`.
+**Future DEK-per-consent scope:** A `DEK-consent-<scope>` can be issued per customer consent grant (forward-looking). Revoking a consent grant means revoking the DEK in AWS KMS: the TPP can no longer decrypt previously authorized fields, even from cached Atlas ciphertext. This is the cryptographic revocation guarantee referenced in the Open Finance readiness section of `architecture.md`.
 
 ---
 
@@ -187,3 +187,18 @@ Step 4: Return filtered response
 | Lifecycle states | Full BIAN set (`issued`, `agreed`, `dormant`, etc.) | Demo-subset only (`active`, `suspended`, `closed`) | A |
 
 All seven decisions favour strict BIAN compliance. The trade-off accepted in all cases is that the code is slightly more verbose and the two-step PII lookup adds 25-50ms latency to email/phone searches. For a compliance demo targeting QSAs and FSI architects, correctness outweighs convenience.
+
+---
+
+## Later platform trade-offs (within v2)
+
+As the platform matured within v2 (Integration Hub, event audit, bank transfers, merchant unification, passwordless), a few more architectural trade-offs were taken:
+
+| Decision | Trade-off | Why |
+|---|---|---|
+| **Internal-first provider dispatch** (Integration Hub, SD-193) | An extra indirection (`dispatchProvider`) on every capability call | Provider indifference: a built-in Module answers on a sub-5ms hot path, and an external vendor can substitute it with no caller change |
+| **Timeseries event audit** (`businessProcessEvent` / `complianceProcessEvent`, TTL 90/365 days) | A separate audit write per business/compliance event; fire-and-forget | Append-only, queryable, bounded-growth audit that satisfies PCI Req 10 without bloating domain documents; CHD is blocklisted from event payloads |
+| **Data-driven ACL** (ADR-030) | Permissions resolved per request from the `role` collection, not baked into the JWT | Roles/permissions change without re-issuing tokens; least-privilege is enforced server-side and cannot be self-elevated |
+| **Dual-auth merchant unification** (ADR-042) | One middleware must accept two token types (session HS256 or merchant OAuth RS256) | Merchant = OAuth client on the same shared modules; no forked `/merchant/*` surface to keep in sync |
+| **PSP holds no balances** (bank transfers) | Every transfer is external (PISP); no internal ledger of record | Keeps the demo out of money-transmitter / core-banking scope while still exercising ACH/SEPA/SWIFT rails and mandates |
+| **Passwordless: public keys only** (CIBA / WebAuthn) | Server stores only public keys; the private key is a non-extractable browser credential | Even a full DB compromise cannot impersonate a user; aligns with FIDO2 and PCI Req 8 |
