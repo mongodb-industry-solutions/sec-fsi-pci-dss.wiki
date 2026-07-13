@@ -24,10 +24,10 @@ This answers the most common FSI prospect question:
 | Version | Theme | Status | Key Features |
 |---|---|---|---|
 | 🟢 **v1** | Security Foundation | Complete | Payment simulation, JWT auth, dual-mode UI, QE encryption visible, fraud investigation |
-| 🟢 **v2** | Investigation, Control & Platform | Complete | RBAC / data-driven ACL, escalation workflow, audit trail, HRPC check, profile management, **plus** all the platform capabilities below |
-| 🟢 **v3** | Integration-ready API Surface | Complete | Recurring payments, webhook events, stable OpenAPI contracts, performance visualization |
-| 🟢 **v4** | Payment Gateway + Integration Refinement | Complete | Modular backend (BIAN SD modules), gateway API, merchant as first-class actor, full payment order lifecycle |
-| 🟢 **v5** | Agentic Integration | Complete | AI agent (ThreatSight360) for automated fraud pre-review; draft diagnosis with Accept / Override |
+| 🟢 **v2** | Investigation, Control & Platform | In Development | RBAC / data-driven ACL, escalation workflow, audit trail, HRPC check, profile management, **plus** all the platform capabilities below |
+| 🟢 **v3** | Integration-ready API Surface | Planned | Recurring payments, webhook events, stable OpenAPI contracts, performance visualization |
+| 🟢 **v4** | Payment Gateway + Integration Refinement | Planned | Modular backend (BIAN SD modules), gateway API, merchant as first-class actor, full payment order lifecycle |
+| 🟢 **v5** | Agentic Integration | Planned | AI agent (ThreatSight360) for automated fraud pre-review; draft diagnosis with Accept / Override |
 
 Within **v2**, the platform grew through a series of internal development-plan increments (the `v6 / v17 / v18 / v24` numbers below are the engineering plan's own iteration ids in `docs/roadmap.md`, not product versions beyond v5):
 
