@@ -16,6 +16,7 @@ This answers the most common FSI prospect question:
 
 > *"How can we keep payment data fully encrypted and still run fraud investigations at speed?"*
 
+![](./rsc/leafy.pay.gif)
 ---
 
 ## 🗺️ Roadmap
