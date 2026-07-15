@@ -75,7 +75,7 @@ This fallback preserves all QE features relevant to your demo:
 * The same internal discussion describes an internal policy target of supporting at most two major versions at a time, with bug fixes and patches backported from the current major to the previous major for one year after a new major release, and no feature backports.
 * In practice, that means v7 is the closest thing to the stable current line, while v6 is mature but should be treated as a transitional branch for this demo, not the destination state.
 
-## Claude Code implementation target
+## Implementation target
 
 ### Goal
 
@@ -169,7 +169,7 @@ COPY . .
 CMD ["node", "index.js"]
 ```
 
-## Search and patch plan for Claude Code
+## Search and patch plan
 
 Run a targeted search over the repo for the following patterns and patch each result deliberately:
 
