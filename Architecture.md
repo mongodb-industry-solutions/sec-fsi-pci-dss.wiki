@@ -29,7 +29,7 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 
 ```
 +-----------------------------------------+     +-----------------------------+     +-----------------------------+
-|  Securit4 Pay | PSP | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
+|  Sec4 Pay | PSP | Frontend | UI/UX      |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
 |  Next.js / React.js  (port 3000)        |     |  Core banking platform      |     |  AI fraud-detection agent   |
 |                                         |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
 +----------------+------------------------+     +-------+---------------------+     +------------+----------------+
@@ -41,7 +41,7 @@ The architecture is also designed to serve as the foundation for an **Open Finan
                  |                                              |                                | 
                  v                                              |                                |
 +--------------------------------------+  REST / Tool calls     |                                |
-|  Securit4 Pay | PSP | Backend | API  | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  ┴ ─ ─ ── ─ ─ ─ ─ ─ ─ ─ ─ ── ─ ─ ─┘
+|  Sec4 Pay | PSP | Backend | API  | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  ┴ ─ ─ ── ─ ─ ─ ─ ─ ─ ─ ─ ── ─ ─ ─┘
 |  Authentication, business logic,     |                 +------------------+                    |
 |  Fastify, QE MongoDB client          | <-------------> |  AWS KMS         |                    |
 +----------------+---------------------+                 |  Customer Master |                    |
