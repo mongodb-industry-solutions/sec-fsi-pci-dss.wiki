@@ -28,11 +28,11 @@ The architecture is also designed to serve as the foundation for an **Open Finan
 ### Components and integration context
 
 ```
-+--------------------------------------+     +-----------------------------+     +-----------------------------+
-|  Leafy Pay | PSP | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
-|  Next.js / React.js  (port 3000)     |     |  Core banking platform      |     |  AI fraud-detection agent   |
-|                                      |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
-+----------------+---------------------+     +----------+------------------+     +---------------+-------------+
++-----------------------------------------+     +-----------------------------+     +-----------------------------+
+|  Securit4 Pay | PSP | Frontend | UI/UX  |     |  Leafy Bank                 |     |  Agentic ThreatSight360     |
+|  Next.js / React.js  (port 3000)        |     |  Core banking platform      |     |  AI fraud-detection agent   |
+|                                         |     |  (card issuance, accounts)  |     |  (autonomous investigation) |
++----------------+------------------------+     +-------+---------------------+     +------------+----------------+
            HTTPS |                               HTTPS  |       ^  HTTPS                         ^  HTTPS
             REST |                                REST  |       |  Webhooks                      |  Webhooks
                  |          payment initiation requests |       |  REST                          |  REST
@@ -40,13 +40,13 @@ The architecture is also designed to serve as the foundation for an **Open Finan
                  +--------------------------------------+       |                                |
                  |                                              |                                | 
                  v                                              |                                |
-+-------------------------------------+  REST / Tool calls      |                                |
-|  Leafy Pay | PSP | Backend | API    | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┴ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
-|  Authentication, business logic,    |                 +------------------+                     |
-|  Fastify, QE MongoDB client         | <-------------> |  AWS KMS         |                     |
-+----------------+--------------------+                 |  Customer Master |                     |
-                 | MongoDB Wire Protocol                |  Key (CMK)       |                     |
-                 | (TLS 1.3)                            +------------------+                     |  HTTPS
++--------------------------------------+  REST / Tool calls     |                                |
+|  Securit4 Pay | PSP | Backend | API  | ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  ┴ ─ ─ ── ─ ─ ─ ─ ─ ─ ─ ─ ── ─ ─ ─┘
+|  Authentication, business logic,     |                 +------------------+                    |
+|  Fastify, QE MongoDB client          | <-------------> |  AWS KMS         |                    |
++----------------+---------------------+                 |  Customer Master |                    |
+                 | MongoDB Wire Protocol                 |  Key (CMK)       |                    |
+                 | (TLS 1.3)                             +------------------+                    |  HTTPS
                  |                                                                               |  Webhooks
                  v                                                                               v  REST
 +-------------------------------------+                                   +-------------------------------------+

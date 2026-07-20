@@ -1,6 +1,6 @@
 # Local dev auth, passing the corp SSO gate
 
-The frontend is a BFF: it makes **server-side** calls to the deployed Leafy Pay PSP (token exchange,
+The frontend is a BFF: it makes **server-side** calls to the deployed Securit4 Pay PSP (token exchange,
 JWKS, and the wallet API). That PSP host sits behind MongoDB's corporate SSO gate
 (Istio/Envoy → `login.corp.mongodb.com`).
 
