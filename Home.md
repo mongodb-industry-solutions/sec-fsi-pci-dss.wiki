@@ -1,7 +1,7 @@
 
 ![](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/frontend/public/app-logo.png)
 
-> A Payment Service Provider (PSP) solution: a PCI DSS-aligned platform used by digital banks or card issuers to authorize card payments, detect fraud, and investigate cases. It runs the full payment lifecycle on MongoDB Atlas, from checkout and authorization, through automated transaction scoring, to multi-tier analyst investigation and resolution.
+> A [Payment Service Provider (PSP) solution](https://sec-fsi-pci-dss-frontend.industrysolutions.staging.corp.mongodb.com/): a PCI DSS-aligned platform used by digital banks or card issuers to authorize card payments, detect fraud, and investigate cases. It runs the full payment lifecycle on MongoDB Atlas, from checkout and authorization, through automated transaction scoring, to multi-tier analyst investigation and resolution.
 
 **Core message:** *🔐 Encrypt everything. 🔍 Query anything. 🔑 Keys are yours.*
 
