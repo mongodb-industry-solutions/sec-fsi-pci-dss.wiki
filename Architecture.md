@@ -657,7 +657,16 @@ erDiagram
         string customerAgreementInstanceReference FK
         string paymentCardReference
         string paymentCardExpirationDate "QE:none"
-        string paymentCardMaskedPanDisplay
+        string paymentCardBin "first 6, non-CHD"
+        string paymentCardLast4 "last 4, non-CHD"
+    }
+    cardIssuerVault {
+        string issuedCardInstanceReference PK
+        string paymentCardReference FK "join via port"
+        string paymentCardInstanceReference FK
+        string paymentCardNumber "full PAN, QE:equality"
+        string cardServiceCode "QE:equality"
+        string cardIssuerCvkKeyId "CVK/DEK ref"
     }
     cardTransactionLog {
         string cardTransactionInstanceReference PK
@@ -726,6 +735,7 @@ erDiagram
     customerAuthenticationAssessment }o--|| authenticationDomain : "uses domain"
     customerAgreementProcedure ||--o{ paymentCardManagement : "owns"
     paymentCardManagement ||--o{ cardTransactionLog : "used in"
+    paymentCardManagement ||--o| cardIssuerVault : "issuer PAN vault (module-owned, via port)"
     cardTransactionLog ||--o{ fraudDiagnosisCase : "triggers"
     customerAgreementProcedure ||--o{ fraudDiagnosisCase : "subject of"
     fraudDiagnosisCase ||--o{ fraudDiagnosisCaseEvents : "audit trail"
@@ -799,6 +809,7 @@ erDiagram
 - `customerAuthenticationAssessment` links to `fraudDiagnosisCase` via two separate FK fields (`fraudDiagnosisAnalystInstanceReference`, `fraudDiagnosisInvestigatorInstanceReference`); the single relationship line represents both.
 - `merchantAgreementProcedure` (SD-89) links to `party` for the merchant entity and to `customerAuthenticationAssessment` for the reviewing `merchant_officer`. It carries a `merchantAgreementKybCheck` BQ:Step sub-document for the KYB outcome.
 - `consentAgreement` and `consentAccessLog` are v3 stubs for the Open Banking / Open Finance extension (SD-36).
+- `cardIssuerVault` (BIAN Card Administration) is **module-owned** by the built-in `card-issuer`: it holds the full PAN and `cardServiceCode` (both QE:equality) as the issuer CDE. The core `paymentCardManagement` stays descoped (token + BIN + last4); the masked PAN is derived on the fly, no longer persisted. A card links to its funding account through `payoutAccountArrangement` (Funding Account port) and to the vault only through the Card Reference port (the core never reads the vault). The issuer key (**CVK**) lives wrapped in the key vault (KMS → DEK → CVK); the CVV is derived per card and never stored (SAD).
 
 ---
 
@@ -879,6 +890,7 @@ Access control evolved from a fixed role→permission table into a **data-driven
 | `level2_investigator` | Yes | Yes (with escalation token) | Yes | Approves escalation | Full detail | Full | Fraud investigation |
 | `security_auditor` | Read-only | Read-only | No | No | Read-only | Full, all cases | Read-only oversight |
 | `merchant_officer` | No | No | No | No | No | No | Reviews and approves/rejects merchant applications (KYB review) via the shared gateway routes |
+| `operations_officer` | No | No | No | No | No | No | Global card (SD-88) and payout-account (SD-66) administration through the built-in modules; reveals full PAN / IBAN on demand (eye icon, ephemeral, audited) and the derived CVV; never sees SAD persisted; 409 when the capability is external |
 | `manager` | No | No | No | No | No | Configuration audit | SD-193 platform / integration-hub administration; separation of duties, no CHD access |
 
 A `system_admin` role also exists for Integration Hub administration (registering providers, routing configuration); it is a platform role rather than a login persona.
@@ -909,7 +921,7 @@ The table below groups the system by Provider Group, listing the data collection
 
 | Provider Group (capability) | Related collections | BIAN Service Domain | Standards and regulations |
 |---|---|---|---|
-| **Card Issuer** (`card-issuer`) | `paymentCardManagement`, `cardEtokenProcedure` (token vault, SD-57), `paymentCardRegistry`, `cardTransactionLog` | SD-88 Payment Card | PCI DSS Req 3.2 / 3.3 (no CVV or sensitive authentication data stored), ISO/IEC 7812 (PAN), EMV |
+| **Card Issuer** (`card-issuer`) | `paymentCardManagement`, `cardEtokenProcedure` (token vault, SD-57), `paymentCardRegistry`, `cardTransactionLog`; **module-owned: `cardIssuerVault` (full PAN + service code, QE:equality) + the CVK in the key vault** | SD-88 Payment Card, SD Card Administration (vault) | PCI DSS Req 3.2 / 3.3 (CVV derived per card, never stored; full PAN only in the module-owned vault, core keeps token + BIN + last4), ISO/IEC 7812 (PAN), EMV |
 | **Card Authorization** (`card-authorization`) | `cardAuthorizationRecord`, `cardTransactionLog` | SD-15 Card Authorization | PCI DSS Req 3.3 / 4, ISO 8583 (authorization messaging) |
 | **Fraud Detection** (`fds`) | `cardTransactionLog`, `complianceProcessEvent` | SD-63 Fraud Evaluation | PCI DSS Req 10, PSD2 Transaction Risk Analysis (RTS Art. 18) |
 | **AML Monitoring** (`aml`) | `cardTransactionLog`, `complianceProcessEvent` | SD-99 Suspicious Activity Analysis | EU AMLD 4/5/6, FATF Recommendations, US BSA |
@@ -940,5 +952,7 @@ Section 7 maps collections by **Provider Group** (the outbound-capability view).
 | **provider** (Integration Hub, event audit) | `externalProviderArrangement`, `externalProviderArrangementActionLog`, `capabilityModuleConfiguration`, `businessProcessEvent`, `complianceProcessEvent` | SD-193, audit (timeseries) | every provider group logs dispatches to `externalProviderArrangementActionLog`; every module emits to `businessProcessEvent` / `complianceProcessEvent` |
 | **notification** | `notification` | support | read by the frontends |
 | **admin / domain / system** | (no owned domain collections) | operational | admin operates across collections (setup, webhook inspector, runners); domain manages module config; system exposes health / simulator / raw reads |
+
+**Collection classification (ADR-043).** Beyond core-module ownership, every collection is classified as **Core PSP** (business domain, never replaced by a provider), **Integration / EDA infrastructure** (`externalProviderArrangement*`, `capabilityModuleConfiguration`, `businessProcessEvent`, `complianceProcessEvent`, `domainEvent`), or **module-owned** (replaceable / extractable). The built-in `card-issuer` is the **first module with owned data**: the **CVK** (issuer key, in the key vault) and the **`cardIssuerVault`** collection (BIAN Card Administration) holding the full PAN and `cardServiceCode` (both QE:equality). It is the reference example of PCI scope containment: disabling the module or routing the capability to an external provider leaves the PSP core descoped for the PAN (core keeps token + BIN + last4). Cross-frontier reads use the **Card Reference**, **Funding Account**, and **Card-by-account** ports, never direct collection access. The core owns `paymentCardManagement` / `paymentCardRegistry`; the module depends on them by port.
 
 **Cross-cutting collections** (touched by many modules and provider groups): `party`, `cardTransactionLog`, `customerAgreementProcedure`, `customerCreditRatingState`, `externalProviderArrangement`/`ActionLog`, and the `businessProcessEvent` / `complianceProcessEvent` audit streams. Seeing the same collection under several modules here and under §7 is the point: it visualises where data ownership (module) and data consumption (other modules, provider groups) diverge.

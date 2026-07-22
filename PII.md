@@ -67,7 +67,7 @@ Layer 3 (App API)   → Service layer detects Binary fields and omits them from 
 
 | Dimension | Assessment |
 |---|---|
-| Schema | BIAN-compliant; **7 QE-encrypted collections** (`party`, `cardTransactionLog`, `customerAgreementProcedure`, `paymentCardManagement`, `customerAuthenticationAssessment`, `payoutAccountArrangement`, `paymentExecutionProcedure`) within a ~35-collection database |
+| Schema | BIAN-compliant; **7 core QE-encrypted collections** (`party`, `cardTransactionLog`, `customerAgreementProcedure`, `paymentCardManagement`, `customerAuthenticationAssessment`, `payoutAccountArrangement`, `paymentExecutionProcedure`) plus the module-owned `cardIssuerVault` (full PAN + service code, QE:equality) within a ~35-collection database |
 | Encryption | QE:equality for searchable fields; QE:none for sensitive PII (random cipher, non-searchable) |
 | RBAC | Atlas collection-level + QE tier differentiated by connection pool |
 | Audit logging | Two distinct DB users (pci_l1, pci_l2) → Atlas audit log shows which tier accessed what |
@@ -100,6 +100,10 @@ Layer 3 (App API)   → Service layer detects Binary fields and omits them from 
 | `payoutAccountIban` | `payoutAccountArrangement` | **none** | `DEK-payout-iban` | No |
 | `payoutAccountRoutingNumber` | `payoutAccountArrangement` | **none** | `DEK-payout-routing` | No |
 | `destinationIban` | `paymentExecutionProcedure` | **none** | `DEK-exec-dest-iban` | No |
+| `paymentCardNumber` (full PAN) | `cardIssuerVault` (module-owned) | equality | `DEK-vault-pan` | Yes |
+| `cardServiceCode` | `cardIssuerVault` (module-owned) | equality | `DEK-vault-service-code` | Yes |
+
+> **CVV, PAN and the issuer vault.** The **CVV** is Sensitive Authentication Data: it is **never persisted** (not in any collection, in cleartext or ciphertext). The built-in issuer **derives** it per card on demand (HMAC-SHA256 under the issuer key CVK) for validation and reveal. The **full PAN** is Cardholder Data: the PSP core never stores it (core keeps only token + BIN + last4, and the masked PAN is derived on the fly, no longer persisted). When the built-in `card-issuer` module is active, the full PAN and `cardServiceCode` live **only** in the module-owned `cardIssuerVault` (issuer CDE) with QE:equality. The full PAN (like the IBAN, and the card expiry in card detail) is **hidden by default and revealed on demand** behind an eye icon: ephemeral, audited (`card.pan.revealed` / `account.iban.revealed`), gated to `operations_officer` (direct) or the card owner (via the provider flow), with step-up MFA/SCA in production.
 
 > `paymentCardExpirationDate` is **QE:none** (retrieval-only, not searchable). The bank-data fields (`payoutAccountIban`, `payoutAccountRoutingNumber`, `destinationIban`) and `party` DOB/address are protected under **GDPR Art. 32 / PSD2**, not PCI. All QE:none fields are Level 2 only.
 
@@ -181,7 +185,8 @@ See `backend/src/vendors/setup/env.example` for the complete variable reference.
 | **Req 7** | Restrict access to system components | Atlas custom roles (`pci_level1_role`, `pci_level2_role`) grant FIND at collection level; QE tier restricts readable fields within each document |
 | **Req 8** | Identify users and authenticate access | Two distinct DB credentials per QE tier; separate JWT roles (`level1_analyst`, `level2_investigator`, `security_auditor`) drive pool selection |
 | **Req 10** | Log and monitor all access | Two DB credentials produce distinct Atlas audit log entries; `appendAuditEvent()` records every sensitive-field access with `caseId`, `role`, and field names |
-| **Req 3.4** | Render PAN unreadable | `cardTransactionMaskedPanDisplay` always plaintext masked; raw PAN never stored; `rawGatewayPayload` (which may contain full PAN in gateway responses) encrypted via QE:none |
+| **Req 3.4** | Render PAN unreadable | PSP core never stores the full PAN (token + BIN + last4 only; masked PAN derived, not persisted); when the built-in issuer is active the full PAN is stored **only** in the module-owned `cardIssuerVault` under QE (unreadable to the server), revealed on demand and audited; `rawGatewayPayload` (which may contain full PAN in gateway responses) encrypted via QE:none |
+| **Req 3.2** | Never store SAD | CVV / PIN never stored; the per-card CVV is **derived** (HMAC-SHA256 under the issuer CVK) on demand and never persisted |
 
 ---
 

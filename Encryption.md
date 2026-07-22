@@ -16,7 +16,7 @@ The platform uses **two distinct crypto systems** that share the same master key
 | **Queryable Encryption (QE)** | PII & sensitive fields **at rest** in MongoDB (email, phone, account reference, address, date of birth, government ID, gateway payload, card expiry, and bank data: payout IBAN/routing and destination IBAN) | MongoDB collections | The MongoDB driver (automatic encryption) |
 | **CHD envelope** | Cardholder data (**PAN / CVV / expiry**) **in transit** on the internal event bus | The opaque `chd` token on bus events | The application (`AES-256-GCM`, `node:crypto`) |
 
-PAN/CVV are **never** stored in MongoDB and are **never** placed in QE — they only cross the bus encrypted, just-in-time, on the way to the card issuer (PCI DSS Req 3.2: no sensitive authentication data stored).
+The **CVV** is **never** stored in MongoDB and is never placed in QE. It crosses the bus encrypted just-in-time on the way to the card issuer, and the built-in issuer also **derives it per card on demand** (HMAC-SHA256 under the issuer key, see §13) rather than holding a single global value (PCI DSS Req 3.2: no sensitive authentication data stored). The **full PAN** is not stored by the PSP core either; when the built-in `card-issuer` module is active it stores the full PAN **encrypted with QE:equality** in its own module-owned vault (`cardIssuerVault`, see §13), the issuer CDE. The core keeps only the token + BIN + last4.
 
 ---
 
@@ -121,6 +121,7 @@ There are **7 QE-encrypted collections** (5 QE:equality search keys, 11 QE:none 
 | `customerAuthenticationAssessment` (SD-91) | `customerAuthenticationEmailAddress` | — |
 | `payoutAccountArrangement` (SD-66) | — | `payoutAccountIban`, `payoutAccountRoutingNumber` |
 | `paymentExecutionProcedure` (SD-65) | — | `destinationIban` |
+| `cardIssuerVault` (Card Administration, **module-owned**) | `paymentCardNumber` (full PAN, CHD), `cardServiceCode` | — |
 
 > The card **token** (`paymentCardReference`) is intentionally **not** in QE, a network token is not cardholder data under PCI DSS v4.0. The `party` date of birth / postal address and the `payoutAccountArrangement` / `paymentExecutionProcedure` bank fields (IBAN, routing, destination IBAN) are bank data under **GDPR Art. 32 / PSD2**, not PCI-scoped card data; they are QE:none, Level 2 only.
 
@@ -255,6 +256,36 @@ Independent of QE, but shares the same master-key surface:
 | Atlas roles / DB users | `backend/src/vendors/setup/createAtlasRoles.ts` |
 | Setup orchestration | `backend/src/vendors/setup/index.ts` |
 | Local master-key generator | `backend/bin/generate-key.ts` |
+
+---
+
+## 13. Derived CVV, issuer CVK, and the module-owned PAN vault
+
+The built-in `card-issuer` module demonstrates three MongoDB encryption capabilities on genuine issuer data.
+
+### 13.1 Derived CVV (never stored, SAD)
+
+The per-card CVV is recomputed on demand, never persisted:
+
+```
+perCardCvv = digits( HMAC-SHA256( CVK, cardToken | expiryMMYY | serviceCode ) )[0 : cvvLength]
+```
+
+`cvvLength` is 3 for Visa / Mastercard and 4 for Amex. A global escape-hatch CVV (`validCvv`, default `123`) stays available for fast demos; `cvvMode` (`both` default | `global` | `per_card`) selects which values validation accepts. The CVV appears only in ephemeral reveal responses, never in a collection, log, listing, or validation response (PCI DSS Req 3.2).
+
+### 13.2 CVK envelope encryption (KMS → DEK → CVK)
+
+The Card Verification Key is module-owned issuer key material, provisioned once and stored only wrapped:
+
+```
+CMK / master key  →  DEK (wrapped in encryption.__keyVault)  →  CVK (HKDF from the unwrapped DEK)
+```
+
+Cleartext CVK exists only in process memory. This is the same envelope model as the QE DEKs; source: `backend/src/providers/card-issuer/services/cardVerificationKey.service.ts`, wired from `vendors/setup/provisionDEKs.ts`.
+
+### 13.3 PAN vault (QE:equality) + reveal on demand
+
+`cardIssuerVault` stores the full PAN (`paymentCardNumber`) and `cardServiceCode` with **QE:equality** (DEKs `DEK-vault-pan`, `DEK-vault-service-code`). Equality supports exact PAN lookup (`panExact`) and dedup while the server sees only ciphertext; substring / suffix QE is intentionally off (equality only, compatible with server 8.0). Day-to-day search stays on the non-sensitive core: `last4` (equality) + `bin` (prefix). The full PAN is revealed on demand, exactly like the IBAN: hidden by default behind an eye icon, revealed ephemerally and audited (`card.pan.revealed`; IBAN uses `account.iban.revealed`, CVV `card.cvv.revealed`). `operations_officer` reveals directly from the built-in admin (`cards:manage` + internal-provider gate); the card owner reveals through the provider flow. Step-up MFA/SCA applies in production.
 
 ---
 
