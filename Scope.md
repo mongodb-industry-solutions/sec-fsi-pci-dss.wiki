@@ -315,3 +315,6 @@ BIAN (Banking Industry Architecture Network) provides the standard vocabulary fo
 ---
 
 *This document is written for demo presenters and pre-sales engineers. It does not constitute a PCI DSS compliance assessment or a product specification. For implementation contracts, see [technical-spec.md](../docs/technical-spec.md) and [roadmap.md](../docs/roadmap.md).*
+
+
+- **KYC/KYB built-in module administration:** review workbench + configuration for the KYC and KYB engines; beneficial owners (FATF UBO); events-only onboarding fan-out; manual/automated/assisted decision mode.

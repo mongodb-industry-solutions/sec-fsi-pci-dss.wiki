@@ -371,3 +371,53 @@ This header takes precedence over the JWT `role` claim. Combined with `X-Escalat
 | `merchantApiKeyHash` never exposed | All GET /merchants responses strip this field |
 | `tokenVaultNetworkToken` never exposed | All GET /gateway/tokens responses strip this field |
 | Level 2 field gating | Inline QE:none fields in `customerAgreementProcedure` and `cardTransactionLog` only accessible with DEK-sensitive via v2 escalation token |
+
+---
+
+## KYC and KYB Built-in Module Administration (Operations Officer)
+
+Two identity/onboarding built-in modules now have a production-grade administration surface, each split
+into **Configuration** (built-in engine policy incl. the decision mode) and **Administration** (the review
+workbench). Roles:
+
+- **Merchant Officer** (`merchant_officer`, SD-89, `merchants:[view,manage]`) owns the KYB DECISION
+  (review, approve/reject/suspend) via the merchant review flow.
+- **Operations Officer** (`operations_officer`) gains `customers:[view,manage]` +
+  `merchants:[view,manage]` for KYC/KYB DATA administration (review + correct KYC/KYB records and
+  beneficial owners). Data correction only, NOT the KYB decision (SoD, PCI Req 7). Both emit the same
+  compliance events; neither replaces the other.
+
+### Beneficial owners (UBO)
+`merchantAgreementProcedure` now carries a bounded `merchantBeneficialOwners` sub-document array (SD-89 +
+SD-13, FATF/4th AMLD): 1..N owners, numeric ownership participation, exactly one primary/controlling owner
+(= the legacy `merchantOwnerPartyReference` derived pointer), sum at most 100, hard cap 25. Owner PII (name,
+DOB, address, gov ID) lives in the `party` record (QE tiers), never duplicated in the embed (GDPR Art. 5
+minimization). Reverse lookup "which merchants does a party own" is a multikey index; every shareholder
+sees the merchant. Demo seed adds a 60/40, a 50/30/20 and an 80/15 free-float cap table.
+
+### Two-layer KYB risk
+KYB screens the BUSINESS (entity layer: `merchantAgreementKybCheck` gains businessRiskLevel /
+sanctionsResult / adverseMediaResult / screeningProviderRef) AND every controlling person (owner layer,
+composed by reference from each UBO KYC verdict). Starting a KYB process fans out on the event bus to
+kyb_business + hrp_sanctions + aml_monitoring (entity) and kyc_identity per owner; a `KybVerificationSaga`
+aggregates, persists the verdict, and resolves per the module decision mode. Every process is
+reconstructable from its single `correlationId` (bus milestones + provider wire calls).
+
+### Decision mode
+Per-module policy in `capabilityModuleConfiguration.moduleConfig`: `manual` (officer decides), `automated`
+(auto-resolve within thresholds), `assisted` (rules/AI recommend, human confirms, HITL). Unset defaults to
+manual (fail-safe). Sanctions/PEP hit never auto-approves. Seeded KYC=automated, KYB=manual.
+
+### API (defers to Swagger /doc for the full contract)
+- KYC administration (customer module): `GET /customer/kyc`, `GET/PATCH /customer/:partyRef/kyc`,
+  `POST /customer/:partyRef/kyc/re-screen`, `GET /customer/:partyRef/kyc/process`.
+- KYB administration (gateway module): `GET/PATCH /merchants/:id/kyb`,
+  `GET/POST/PATCH/DELETE /merchants/:id/kyb/owners[/:partyRef]`, `GET /merchants/:id/kyb/process`.
+
+### Frontend
+Bespoke two-tab pages `system/admin/modules/{kyc,kyb}` (Configuration + Administration), deep-linkable
+detail routes with structured verdict, owners/shareholders panel (sum meter, one-primary), field info
+tooltips, correlated process timeline, responsive mobile-to-wide. An Owners tab is also on the merchant
+shell (`system/merchant/[merchantId]/owners`).
+
+*Added 2026-07-24. Version 2.5.0. See docs/ for the source of truth.*

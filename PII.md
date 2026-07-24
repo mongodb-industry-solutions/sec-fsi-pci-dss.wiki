@@ -200,3 +200,12 @@ See `backend/src/vendors/setup/env.example` for the complete variable reference.
 | [customerAgreement.model.ts](../../modules/customer/models/customerAgreement.model.ts) | `isSensitiveDecrypted()` helper |
 | [customerAgreement.service.ts](../../modules/customer/services/customerAgreement.service.ts) | `resolveDb()`, `buildResponse()`, `maybeAudit()` |
 | [cardTransaction.service.ts](../../modules/transactions/services/cardTransaction.service.ts) | `getTransactionById()` with Binary detection |
+
+
+---
+
+## Beneficial owner PII (GDPR minimization)
+
+Beneficial-owner PII (name, DOB, address, gov ID) lives in the `party` record (QE tiers), NOT duplicated in the `merchantBeneficialOwners` embed on `merchantAgreementProcedure`. The embed holds only the party FK + role + numeric ownership/control metadata. Erasure and PII edits happen at the single `party` surface (one owner surface, no duplicate audit path).
+
+*Added 2026-07-24.*

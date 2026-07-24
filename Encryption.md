@@ -290,3 +290,12 @@ Cleartext CVK exists only in process memory. This is the same envelope model as 
 ---
 
 > **See also:** [PII](PII.md) (field-protection strategy & options evaluated), [Architecture](architecture.md), and the [Technical Specification](https://github.com/mongodb-industry-solutions/sec-fsi-pci-dss/blob/staging/docs/technical-spec.md) for the full `encryptedFieldsMaps` and index strategy.
+
+
+---
+
+## Beneficial owners stay out of QE
+
+`merchantAgreementProcedure` remains plaintext (no QE map). The new `merchantBeneficialOwners` embed carries only FK + role + numeric ownership metadata (business data, not PII/CHD). Owner PII is encrypted in the referenced `party` record (existing QE tiers); it is never copied into the embed, so no double encryption and no new encrypted fields (QE fields are immutable once the collection exists).
+
+*Added 2026-07-24.*

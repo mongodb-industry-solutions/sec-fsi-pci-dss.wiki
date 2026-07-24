@@ -956,3 +956,53 @@ Section 7 maps collections by **Provider Group** (the outbound-capability view).
 **Collection classification (ADR-043).** Beyond core-module ownership, every collection is classified as **Core PSP** (business domain, never replaced by a provider), **Integration / EDA infrastructure** (`externalProviderArrangement*`, `capabilityModuleConfiguration`, `businessProcessEvent`, `complianceProcessEvent`, `domainEvent`), or **module-owned** (replaceable / extractable). The built-in `card-issuer` is the **first module with owned data**: the **CVK** (issuer key, in the key vault) and the **`cardIssuerVault`** collection (BIAN Card Administration) holding the full PAN and `cardServiceCode` (both QE:equality). It is the reference example of PCI scope containment: disabling the module or routing the capability to an external provider leaves the PSP core descoped for the PAN (core keeps token + BIN + last4). Cross-frontier reads use the **Card Reference**, **Funding Account**, and **Card-by-account** ports, never direct collection access. The core owns `paymentCardManagement` / `paymentCardRegistry`; the module depends on them by port.
 
 **Cross-cutting collections** (touched by many modules and provider groups): `party`, `cardTransactionLog`, `customerAgreementProcedure`, `customerCreditRatingState`, `externalProviderArrangement`/`ActionLog`, and the `businessProcessEvent` / `complianceProcessEvent` audit streams. Seeing the same collection under several modules here and under §7 is the point: it visualises where data ownership (module) and data consumption (other modules, provider groups) diverge.
+
+---
+
+## KYC and KYB Built-in Module Administration (Operations Officer)
+
+Two identity/onboarding built-in modules now have a production-grade administration surface, each split
+into **Configuration** (built-in engine policy incl. the decision mode) and **Administration** (the review
+workbench). Roles:
+
+- **Merchant Officer** (`merchant_officer`, SD-89, `merchants:[view,manage]`) owns the KYB DECISION
+  (review, approve/reject/suspend) via the merchant review flow.
+- **Operations Officer** (`operations_officer`) gains `customers:[view,manage]` +
+  `merchants:[view,manage]` for KYC/KYB DATA administration (review + correct KYC/KYB records and
+  beneficial owners). Data correction only, NOT the KYB decision (SoD, PCI Req 7). Both emit the same
+  compliance events; neither replaces the other.
+
+### Beneficial owners (UBO)
+`merchantAgreementProcedure` now carries a bounded `merchantBeneficialOwners` sub-document array (SD-89 +
+SD-13, FATF/4th AMLD): 1..N owners, numeric ownership participation, exactly one primary/controlling owner
+(= the legacy `merchantOwnerPartyReference` derived pointer), sum at most 100, hard cap 25. Owner PII (name,
+DOB, address, gov ID) lives in the `party` record (QE tiers), never duplicated in the embed (GDPR Art. 5
+minimization). Reverse lookup "which merchants does a party own" is a multikey index; every shareholder
+sees the merchant. Demo seed adds a 60/40, a 50/30/20 and an 80/15 free-float cap table.
+
+### Two-layer KYB risk
+KYB screens the BUSINESS (entity layer: `merchantAgreementKybCheck` gains businessRiskLevel /
+sanctionsResult / adverseMediaResult / screeningProviderRef) AND every controlling person (owner layer,
+composed by reference from each UBO KYC verdict). Starting a KYB process fans out on the event bus to
+kyb_business + hrp_sanctions + aml_monitoring (entity) and kyc_identity per owner; a `KybVerificationSaga`
+aggregates, persists the verdict, and resolves per the module decision mode. Every process is
+reconstructable from its single `correlationId` (bus milestones + provider wire calls).
+
+### Decision mode
+Per-module policy in `capabilityModuleConfiguration.moduleConfig`: `manual` (officer decides), `automated`
+(auto-resolve within thresholds), `assisted` (rules/AI recommend, human confirms, HITL). Unset defaults to
+manual (fail-safe). Sanctions/PEP hit never auto-approves. Seeded KYC=automated, KYB=manual.
+
+### API (defers to Swagger /doc for the full contract)
+- KYC administration (customer module): `GET /customer/kyc`, `GET/PATCH /customer/:partyRef/kyc`,
+  `POST /customer/:partyRef/kyc/re-screen`, `GET /customer/:partyRef/kyc/process`.
+- KYB administration (gateway module): `GET/PATCH /merchants/:id/kyb`,
+  `GET/POST/PATCH/DELETE /merchants/:id/kyb/owners[/:partyRef]`, `GET /merchants/:id/kyb/process`.
+
+### Frontend
+Bespoke two-tab pages `system/admin/modules/{kyc,kyb}` (Configuration + Administration), deep-linkable
+detail routes with structured verdict, owners/shareholders panel (sum meter, one-primary), field info
+tooltips, correlated process timeline, responsive mobile-to-wide. An Owners tab is also on the merchant
+shell (`system/merchant/[merchantId]/owners`).
+
+*Added 2026-07-24. Version 2.5.0. See docs/ for the source of truth.*

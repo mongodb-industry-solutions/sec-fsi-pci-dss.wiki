@@ -177,3 +177,12 @@ detail page `/system/payment/history/{ref}` shows the correct link / full destin
   running balance; failed/exception/pending transfers never shift it.
 - Every transfer emits a `businessProcessEvent` and a `complianceProcessEvent` sharing the execution
   reference as correlation id (PCI DSS Req 10 audit trail).
+
+
+---
+
+## Multi-owner merchants + Operations Officer scope
+
+The three seed merchants now carry realistic beneficial-owner cap tables: Espresso Works (60/40, 2 owners), Leafy Wallet (50/30/20, 3 owners), Fischer Web Studio (80/15 free-float, 2 owners). Owners reference existing seeded parties (b0000001, b0000002, b0000057-b0000061). The primary owner equals the legacy `merchantOwnerPartyReference`. The `operations_officer` demo user now also administers KYC/KYB records and beneficial owners (data correction); `merchant_officer` keeps the KYB decision. capabilityModuleConfiguration seeds decisionMode (KYC=automated, KYB=manual).
+
+*Added 2026-07-24.*
