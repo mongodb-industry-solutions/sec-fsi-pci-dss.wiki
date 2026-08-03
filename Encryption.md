@@ -77,12 +77,14 @@ Source: `backend/src/vendors/encryption/keyVault.ts`
 - DEKs are stored in the **key vault**: `encryption.__keyVault`, each one wrapped by the CMK.
 - DEKs are created with `ClientEncryption.createDataKey(provider, { masterKey, keyAltNames: ['DEK-...'] })` and looked up by their **`keyAltNames`** alias — so provisioning is **idempotent** (re-running setup reuses existing keys, never duplicates them).
 
-The DEKs are organised into two **access tiers** (**16 DEKs total**: 5 lookup + 11 sensitive):
+The DEKs are organised into two **access tiers** (**40 DEKs total**: 21 lookup + 19 sensitive):
 
 | Tier | DEK aliases | Backs | Audience |
 |---|---|---|---|
-| **Lookup** (QE:equality) | `DEK-tx-account-ref`, `DEK-party-email`, `DEK-party-phone`, `DEK-customer-account-ref`, `DEK-auth-email` | searchable encrypted fields | All authenticated analyst roles (L1+) |
-| **Sensitive** (QE:none) | `DEK-tx-raw-payload`, `DEK-tx-processor-meta`, `DEK-customer-address`, `DEK-customer-gov-id`, `DEK-customer-risk-notes`, `DEK-card-expiry`, `DEK-party-address`, `DEK-party-dob`, `DEK-payout-iban`, `DEK-payout-routing`, `DEK-exec-dest-iban` | retrieval-only sensitive fields (high-sensitivity PII, CHD, and GDPR/PSD2 bank data) | L2 Investigator (with escalation token) + Security Auditor |
+| **Lookup** (searchable: equality / range / text) | `DEK-tx-account-ref`, `DEK-party-email`, `DEK-party-phone`, `DEK-customer-account-ref`, `DEK-auth-email`, `DEK-party-name`, `DEK-party-dob`, `DEK-party-nationality`, `DEK-party-place-of-birth`, `DEK-party-sex`, `DEK-ca-govid-type`, `DEK-ca-govid-number`, `DEK-ca-govid-issuing-country`, `DEK-ca-govid-expiry`, `DEK-ca-tax-id`, `DEK-ca-occupation`, `DEK-kyc-risk-score`, `DEK-kyc-risk-rating`, `DEK-kyc-pep-status`, `DEK-kyc-sanctions-result`, `DEK-vault-pan`, `DEK-vault-service-code` | searchable encrypted fields | All authenticated analyst roles (L1+) |
+| **Sensitive** (QE:none) | `DEK-tx-raw-payload`, `DEK-tx-processor-meta`, `DEK-customer-address`, `DEK-customer-gov-id`, `DEK-customer-risk-notes`, `DEK-card-expiry`, `DEK-party-address`, `DEK-payout-iban`, `DEK-payout-routing`, `DEK-exec-dest-iban`, `DEK-ca-source-of-funds`, `DEK-ca-purpose`, `DEK-kyc-screening-ref`, `DEK-rtp-payee-alias`, `DEK-rtp-payer-alias`, `DEK-rtp-remittance`, `DEK-rtp-address`, `DEK-rtp-payee-name` | retrieval-only sensitive fields (high-sensitivity PII, CHD, and GDPR/PSD2 bank data) | L2 Investigator (with escalation token) + Security Auditor |
+
+> Two edge cases in that grouping: `DEK-party-dob` sits in the lookup tier because the field is range-searchable, and `DEK-card-expiry` is a QE:none field present in **both** tier maps (expiry alone is not a sensitive-escalation field, and a field with no `queries` is unsearchable regardless).
 
 Provisioning (`backend/src/vendors/setup/provisionDEKs.ts`) first creates a **unique index** on `keyAltNames` in the vault, then calls `provisionDataEncryptionKeys()` which `getOrCreate`s each named DEK.
 
@@ -103,27 +105,52 @@ Each encrypted collection declares an `encryptedFields.fields[]` map. Every fiel
 }
 ```
 
-Two field categories:
+### The six query modes
 
-- **QE:equality** (has `queries`) — **searchable while encrypted**. The driver encrypts the query value with the field's DEK and matches it against the encrypted index, so the server never sees plaintext. Examples: `partyEmailAddress`, `partyMobilePhoneNumber`, `cardTransactionAccountReference`, `customerAgreementReference`, `customerAuthenticationEmailAddress`.
-- **QE:none** (no `queries`) — **retrieval-only**, not searchable. Examples: `rawGatewayPayload`, `processorTransactionMetadata`, `customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes`, `paymentCardExpirationDate`, `partyPostalAddress`, `partyDateOfBirth`, `payoutAccountIban`, `payoutAccountRoutingNumber`, `destinationIban`.
+What distinguishes one mode from another is the `queries` object alone. The same DEK, the same `bsonType` and the same `path` syntax apply throughout; only `queries` decides how the encrypted index can be interrogated.
 
-### Encrypted collections & their fields
+| Mode | `queries` configuration | Answers | Query operator |
+|---|---|---|---|
+| **none** | **property absent** (only `keyId`, `path`, `bsonType`) | nothing, retrieval only | — |
+| **equality** | `{ queryType: 'equality', contention?: n }` | "is it exactly X?" | `$eq` / plain match |
+| **range** | `{ queryType: 'range', min, max, sparsity, trimFactor }` (`precision` for decimals) | "is it between X and Y?" | `$gt`, `$gte`, `$lt`, `$lte` |
+| **substring** | `{ queryType: 'substringPreview', strMaxLength, strMinQueryLength, strMaxQueryLength, caseSensitive, diacriticSensitive }` | "does it contain X?" | `$encStrContains` |
+| **prefix** | `{ queryType: 'prefixPreview', …same params }` | "does it start with X?" | `$encStrStartsWith` |
+| **suffix** | `{ queryType: 'suffixPreview', …same params }` | "does it end with X?" | `$encStrEndsWith` |
 
-There are **7 QE-encrypted collections** (5 QE:equality search keys, 11 QE:none fields):
+Notes on the text modes (substring / prefix / suffix):
 
-| Collection (BIAN SD) | QE:equality (lookup) | QE:none (sensitive) |
-|---|---|---|
-| `party` (SD-13) | `partyEmailAddress`, `partyMobilePhoneNumber` | `partyPostalAddress`, `partyDateOfBirth` |
-| `cardTransactionLog` (SD-254) | `cardTransactionAccountReference` | `rawGatewayPayload`, `processorTransactionMetadata` |
-| `customerAgreementProcedure` (SD-53) | `customerAgreementReference` | `customerAgreementResidentialAddress`, `governmentIdentificationReference`, `customerAgreementRiskNotes` |
-| `paymentCardManagement` (SD-88) | — | `paymentCardExpirationDate` |
-| `customerAuthenticationAssessment` (SD-91) | `customerAuthenticationEmailAddress` | — |
-| `payoutAccountArrangement` (SD-66) | — | `payoutAccountIban`, `payoutAccountRoutingNumber` |
-| `paymentExecutionProcedure` (SD-65) | — | `destinationIban` |
-| `cardIssuerVault` (Card Administration, **module-owned**) | `paymentCardNumber` (full PAN, CHD), `cardServiceCode` | — |
+- They are a **MongoDB 8.2 preview** feature and need both server 8.2+ and a matching `crypt_shared` 8.2+ library.
+- They are gated by `PSP_QE_TEXT_SEARCH`. When it is off, the `textQuery()` helper rewrites the field to `{ queryType: 'equality', contention: 8 }`, so the field stays encrypted and searchable, just exact-match only. `effectiveMode()` in the search service mirrors that degradation.
+- `strMaxQueryLength` bounds what the encrypted index can match. A longer operator input is queried with the longest safe window (last N for suffix, first N for prefix/substring) and the surplus is refined in memory over the decrypted values.
+- Every field can carry at most **one** mode. There is no field that is both range-searchable and substring-searchable.
 
-> The card **token** (`paymentCardReference`) is intentionally **not** in QE, a network token is not cardholder data under PCI DSS v4.0. The `party` date of birth / postal address and the `payoutAccountArrangement` / `paymentExecutionProcedure` bank fields (IBAN, routing, destination IBAN) are bank data under **GDPR Art. 32 / PSD2**, not PCI-scoped card data; they are QE:none, Level 2 only.
+### Fields grouped by query mode
+
+**9 QE-encrypted collections: 16 equality, 3 range, 1 substring, 1 prefix, 1 suffix, 18 QE:none.**
+
+| Collection (BIAN SD) | equality | range | substring | prefix | suffix | none (L2 only) |
+|---|---|---|---|---|---|---|
+| `party` (SD-13) | `partyEmailAddress`, `partyMobilePhoneNumber`, `partyNationality`, `partyPlaceOfBirth`, `partySex` | `partyDateOfBirth` | `partyName` | — | — | `partyPostalAddress` |
+| `customerAgreementProcedure` (SD-53) | `customerAgreementReference`, `…GovernmentID.type`, `…GovernmentID.issuingCountry`, `customerAgreementOccupation`, `…KycCheckRiskRating`, `…KycCheckPepStatus`, `…KycCheckSanctionsResult` | `…GovernmentID.expiryDate`, `…KycCheckRiskScore` | — | `customerAgreementTaxIDNumber` | `…GovernmentID.number` | `customerAgreementResidentialAddress`, `customerAgreementSourceOfFunds`, `customerAgreementPurposeOfRelationship`, `…KycCheckScreeningProviderRef`, `governmentIdentificationReference` *(deprecated)*, `customerAgreementRiskNotes` *(deprecated)* |
+| `cardTransactionLog` (SD-254) | `cardTransactionAccountReference` | — | — | — | — | `rawGatewayPayload`, `processorTransactionMetadata` |
+| `cardIssuerVault` (Card Administration, **module-owned**) | `paymentCardNumber` (full PAN, CHD), `cardServiceCode` | — | — | — | — | — |
+| `customerAuthenticationAssessment` (SD-91) | `customerAuthenticationEmailAddress` | — | — | — | — | — |
+| `paymentCardManagement` (SD-88) | — | — | — | — | — | `paymentCardExpirationDate` |
+| `payoutAccountArrangement` (SD-66) | — | — | — | — | — | `payoutAccountIban`, `payoutAccountRoutingNumber` |
+| `paymentExecutionProcedure` (SD-65) | — | — | — | — | — | `destinationIban` |
+| `paymentRequestProcedure` (SD-65, RTP) | — | — | — | — | — | `payeeAlias`, `payerAlias`, `unstructuredRemittance`, `structuredAddress`, `payeeName` |
+
+Reading the grouping by intent rather than by collection:
+
+- **equality** is for identifiers and low-cardinality enums (email, phone, account reference, full PAN, nationality, ID type, risk rating, PEP flag). Enum-like fields carry an explicit `contention` (6 or 8) because a handful of distinct values would otherwise make the encrypted index trivially frequency-analyzable.
+- **range** is for the three fields an auditor filters by interval: date of birth (minor detection), government-ID expiry (expired-KYC detection) and KYC risk score.
+- **substring** is used once, on `partyName`, the only field where an investigator genuinely types a fragment. It is the only case-insensitive and diacritic-insensitive field in the map.
+- **prefix** fits the tax ID, whose leading characters encode the country/issuer.
+- **suffix** fits the government-ID number, because the last digits are what appears on a form or is quoted over the phone.
+- **none** covers everything that is sensitive but never a search key: free-text notes, structured addresses, raw gateway payloads, bank identifiers and RTP aliases. Not being searchable is the point: a field with no `queries` has no encrypted index, so it leaks nothing about its own distribution.
+
+> The card **token** (`paymentCardReference`) is intentionally **not** in QE, a network token is not cardholder data under PCI DSS v4.0. The `party` date of birth / postal address and the `payoutAccountArrangement` / `paymentExecutionProcedure` / `paymentRequestProcedure` bank and alias fields (IBAN, routing, destination IBAN, RTP aliases) are bank data under **GDPR Art. 32 / PSD2**, not PCI-scoped card data; RTP alias lookups go through a plaintext SHA-256 hash instead of a QE index.
 
 ### Two tiers from the same DEKs
 
@@ -247,7 +274,9 @@ Independent of QE, but shares the same master-key surface:
 |---|---|
 | KMS providers / CMK options | `backend/src/vendors/encryption/kms.ts` |
 | DEK provisioning + key vault | `backend/src/vendors/encryption/keyVault.ts` |
-| QE field maps (equality / none, tiers) | `backend/src/vendors/encryption/encryptedFieldsMaps.ts` |
+| QE field maps (query modes + tiers) | `backend/src/vendors/encryption/encryptedFieldsMaps.ts` |
+| Searchable-field registry + query builders | `backend/src/modules/customer/services/customerAgreement.service.ts` |
+| Text-search gate (`PSP_QE_TEXT_SEARCH`) | `backend/src/config.ts` |
 | Role-aware QE client pools | `backend/src/vendors/encryption/roleClients.ts` |
 | crypt_shared library resolution | `backend/src/vendors/encryption/cryptLib.ts` |
 | CHD envelope (bus) | `backend/src/vendors/encryption/chdCrypto.ts` |
