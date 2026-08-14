@@ -78,43 +78,117 @@ card-payment flows, its funding bank account, and status.
 > always yields the same token**, so entering the exact number below makes the system recognise the
 > card as this customer's registered card. A different number derives a different token — the system
 > would treat it as a brand-new card, silently breaking any test that assumes you are paying with a
-> specific registered card. Expiry: any future MM/YY is accepted by the validator (the card's stored
-> expiry is shown for realism). CVV: any 3-digit value (Visa/Mastercard). The four featured customers
-> share no card number between them.
+> specific registered card. The four featured customers share no card number between them.
+>
+> **Expiry.** Any date in the future is accepted; a past date is declined with `54 expired_card`. The
+> demo clock runs ahead of real time, so check today's date in the app before reusing an old expiry.
+> The stored expiry shown below is what the card would print; you may type any future date.
+>
+> **CVV.** A wrong value is declined with `82 invalid_cvv`, so it is not "any 3 digits". The module
+> runs in `cvvMode: both` (default), which accepts EITHER of two values per card:
+>
+> - **Global demo CVV `123`** (`validCvv` at *Admin -> Modules -> Card issuer*). Works on every card.
+>   Use it for anything that is not specifically testing per-card CVV.
+> - **Derived CVV**, the realistic one a real issuer recomputes in its HSM:
+>   `digits(HMAC-SHA256(CVK, cardToken | expiryMMYY | serviceCode))[0:cvvLength]`. It is never stored
+>   (it is Sensitive Authentication Data), only derived on demand. The value per card is in the table
+>   below, and is what you need to test `cvvMode: per_card` or the reveal flow.
+>
+> **The derived CVV is environment-specific.** The CVK is minted randomly at setup, so every fresh
+> deployment (and any `--reset` that drops the key vault) produces a DIFFERENT set of derived CVVs.
+> The values below are the ones in force right now; re-read them after a reset (see
+> *Re-reading the derived CVVs* under the table). The global `123` is unaffected by resets.
 
-| Customer | Brand | Card number (full) | Masked | Expiry | Status | Alias | Funding account |
-|---|---|---|---|---|---|---|---|
-| Luis Fernandez | Visa | 4539 0010 0007 0144 | ****-0144 | 05/27 | active | Emergency | Luis SEPA account |
-| Luis Fernandez | Visa | 4539 0010 0001 0348 | ****-0348 | 12/28 | active | Work | Luis SEPA account |
-| Luis Fernandez | Visa | 4539 0010 0004 1202 | ****-1202 | 11/27 | active | Business | Luis SEPA account |
-| Luis Fernandez | Visa | 4539 0010 0006 3040 | ****-3040 | 10/31 | blocked | Subscriptions | Luis Santander |
-| Luis Fernandez | Mastercard | 5555 0010 0005 2262 | ****-2262 | 11/27 | active | Family card | Luis Santander |
-| Julia Santos | Mastercard | 5555 0010 0001 1177 | ****-1177 | 10/31 | active | Online shopping | Julia main account |
-| Julia Santos | Mastercard | 5555 0010 0007 5909 | ****-5909 | 02/30 | active | Work | Julia main account |
-| Julia Santos | Visa | 4539 0010 0004 4685 | ****-4685 | 09/30 | active | Personal | Julia main account |
-| Julia Santos | Visa | 4539 0010 0006 2224 | ****-2224 | 10/27 | active | Subscriptions | Julia Barclays |
-| Julia Santos | Visa | 4539 0010 0007 2041 | ****-2041 | 08/30 | active | Shared home | Julia Barclays |
-| Amara Okafor | Visa | 4539 0010 0009 2403 | ****-2403 | 09/28 | active | Family | Amara Barclays |
-| Amara Okafor | Mastercard | 5555 0010 0001 1599 | ****-1599 | 11/30 | active | Business | Amara Barclays |
-| Amara Okafor | Visa | 4539 0010 0008 5100 | ****-5100 | 06/30 | active | Personal | Amara Monzo |
-| Amara Okafor | Mastercard | 5555 0010 0003 5739 | ****-5739 | 11/31 | active | Online shopping | Amara Monzo |
-| Carlos Garcia | Visa | 4539 0010 0006 6266 | ****-6266 | 11/27 | active | Savings-linked | Carlos BBVA |
-| Carlos Garcia | Visa | 4539 0010 0005 1243 | ****-1243 | 01/27 | active | Subscriptions | Carlos BBVA |
-| Carlos Garcia | Mastercard | 5555 0010 0006 4093 | ****-4093 | 05/30 | active | Business | Carlos Santander |
+| Customer | Brand | Card number (full) | Masked | Expiry | CVV (global) | CVV (derived) | Status | Alias | Funding account |
+|---|---|---|---|---|---|---|---|---|---|
+| Luis Fernandez | Visa | 4539 0010 0007 0144 | ****-0144 | 05/27 | 123 | 854 | active | Emergency | Luis SEPA account |
+| Luis Fernandez | Visa | 4539 0010 0001 0348 | ****-0348 | 12/28 | 123 | 039 | active | Work | Luis SEPA account |
+| Luis Fernandez | Visa | 4539 0010 0004 1202 | ****-1202 | 11/27 | 123 | 399 | active | Business | Luis SEPA account |
+| Luis Fernandez | Visa | 4539 0010 0006 3040 | ****-3040 | 10/31 | 123 | 328 | blocked | Subscriptions | Luis Santander |
+| Luis Fernandez | Mastercard | 5555 0010 0005 2262 | ****-2262 | 11/27 | 123 | 158 | active | Family card | Luis Santander |
+| Julia Santos | Mastercard | 5555 0010 0001 1177 | ****-1177 | 10/31 | 123 | 801 | active | Online shopping | Julia main account |
+| Julia Santos | Mastercard | 5555 0010 0007 5909 | ****-5909 | 02/30 | 123 | 941 | active | Work | Julia main account |
+| Julia Santos | Visa | 4539 0010 0004 4685 | ****-4685 | 09/30 | 123 | 919 | active | Personal | Julia main account |
+| Julia Santos | Visa | 4539 0010 0006 2224 | ****-2224 | 10/27 | 123 | 791 | active | Subscriptions | Julia Barclays |
+| Julia Santos | Visa | 4539 0010 0007 2041 | ****-2041 | 08/30 | 123 | 452 | active | Shared home | Julia Barclays |
+| Amara Okafor | Visa | 4539 0010 0009 2403 | ****-2403 | 09/28 | 123 | 179 | active | Family | Amara Barclays |
+| Amara Okafor | Mastercard | 5555 0010 0001 1599 | ****-1599 | 11/30 | 123 | 249 | active | Business | Amara Barclays |
+| Amara Okafor | Visa | 4539 0010 0008 5100 | ****-5100 | 06/30 | 123 | 201 | active | Personal | Amara Monzo |
+| Amara Okafor | Mastercard | 5555 0010 0003 5739 | ****-5739 | 11/31 | 123 | 578 | active | Online shopping | Amara Monzo |
+| Carlos Garcia | Visa | 4539 0010 0006 6266 | ****-6266 | 11/27 | 123 | 266 | active | Savings-linked | Carlos BBVA |
+| Carlos Garcia | Visa | 4539 0010 0005 1243 | ****-1243 | 01/27 | 123 | 084 | active | Subscriptions | Carlos BBVA |
+| Carlos Garcia | Mastercard | 5555 0010 0006 4093 | ****-4093 | 05/30 | 123 | 170 | active | Business | Carlos Santander |
+
+> The derived value is bound to the card token AND the expiry above. Type a different (still future)
+> expiry and the derived CVV no longer matches: use `123`, or re-derive for that expiry.
+
+### Re-reading the derived CVVs (after a reset or on another environment)
+
+Two ways, both without touching the database:
+
+1. **Admin console.** *Admin -> Modules -> Card issuer* exposes the reveal per card
+   (`GET /api/v1/modules/card-issuer/cards/{cardId}/cvv`, operations officer only, audited as
+   `card.cvv.revealed`).
+2. **Internal loopback**, handy to regenerate the whole table:
+
+   ```bash
+   curl -s -X POST "$PSP_API/api/v1/modules/card-issuer/reveal" \
+     -H 'Content-Type: application/json' -H 'X-Integration-Source: psp-demo' \
+     -d '{"cardId":"<paymentCardInstanceReference>"}'
+   # -> {"cvv":"854","revealed":true}
+   ```
+
+   The card ids are deterministic (derived from the customer agreement), so they survive a reset even
+   though the CVVs do not.
+
+> Both paths derive the value on demand and return it ephemerally; nothing is written. Card
+> verification data is never stored, in cleartext or encrypted.
 
 ## Card test numbers (Visa / Mastercard)
 
 Enter these at checkout / card-payment flows. All are Luhn-valid standard test PANs accepted by the
-built-in card validator. Use any future expiry (MM/YY) and any 3-digit CVV.
+built-in card validator. Use any future expiry (MM/YY) and CVV `123`.
 
 | Brand | Card number | Expiry | CVV | Expected outcome |
 |---|---|---|---|---|
-| Visa | 4111 1111 1111 1111 | 12/29 | 123 | Approved |
-| Visa | 4012 8888 8888 1881 | 12/29 | 123 | Approved |
-| Mastercard | 5555 5555 5555 4444 | 12/29 | 123 | Approved |
-| Mastercard | 2223 0000 1018 1375 | 12/29 | 123 | Approved |
-| Visa | 4000 0000 0000 0002 | 12/29 | 123 | Declined (05 do not honor) |
-| Visa | 4000 0000 0000 9995 | 12/29 | 123 | Declined (51 insufficient funds) |
+| Visa | 4111 1111 1111 1111 | 12/29 | 123 | Approved (`00`) |
+| Visa | 4012 8888 8888 1881 | 12/29 | 123 | Approved (`00`) |
+| Visa | 4242 4242 4242 4242 | 12/29 | 123 | Approved (`00`) |
+| Mastercard | 5555 5555 5555 4444 | 12/29 | 123 | Approved (`00`) |
+| Mastercard | 5200 8282 8282 8210 | 12/29 | 123 | Approved (`00`) |
+| Mastercard | 2223 0000 1018 1375 | 12/29 | 123 | Approved (`00`) |
+
+> The first five are exactly the Visa/Mastercard numbers offered by the **simulator** card picker
+> (*Simulator -> Setup*), so anything you pick there behaves as listed here. The two Amex entries in that
+> picker are subject to the CVV caveat below.
+
+> **The built-in issuer has no per-PAN decline list.** Numbers such as `4000 0000 0000 0002` or
+> `4000 0000 0000 9995` (which decline at some real gateways) are approved here: the module decides on
+> the card's own credentials, not on a table of magic numbers. To exercise a decline, use the triggers
+> in the next section.
+>
+> **American Express cannot be paid with the default configuration.** Amex expects a 4-digit CVV while
+> the global demo CVV is `123` (3 digits), so every Amex attempt ends in `82 invalid_cvv`. To demo Amex,
+> set a 4-digit `validCvv` at *Admin -> Modules -> Card issuer*, or disable the AMEX network there.
+
+## How to trigger each card decline (verified against the built-in issuer)
+
+| To get | Do this | Response |
+|---|---|---|
+| Approved | Any card above, future expiry, CVV `123` | `00 approved` |
+| Expired card | Type an expiry in the past (e.g. `01/24`) | `54 expired_card` |
+| Wrong CVV | Type any CVV other than `123` | `82 invalid_cvv` |
+| Missing CVV | Leave the CVV empty on a flow that requires it (checkout, payment link, simulator) | `82 cvv_required` |
+| Failed Luhn | Change one digit of the card number | `14 failed_luhn_check` |
+| Wrong length for the network | Add or remove a digit | `14 invalid_length_for_network` |
+| Unsupported network | Disable the network at *Admin -> Modules -> Card issuer* | `12 unsupported_or_disabled_network` |
+| Card not registered | Charge a card-on-file token the PSP does not know (server-to-server API payment) | `56 card_not_registered` |
+| No funding account | Charge a registered card whose funding account is missing | `57 no_funding_account` |
+| Cardholder name mismatch | Enable name verification, then type a different name | `05 cardholder_name_mismatch` |
+
+> The registration and funding-account checks apply to a **card-on-file** charge, where the token is
+> the only credential. A card the payer PRESENTS (full number, or CVV plus expiry on a hosted page) is
+> validated on its own credentials, so a first-time card can pay.
 
 ## Bank transfer test destinations (rail engine)
 
